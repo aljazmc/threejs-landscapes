@@ -26,6 +26,9 @@ env:
     NODE_OPTIONS: "--experimental-vm-modules"
     NODE_NO_WARNINGS: "1"
 
+# On GitHub every job runs on ubuntu-latest. act, on localhost, runs scripts in
+# aljazmc/actions-alpine or -debian, which have Python and Ruff, and build in
+# aljazmc/chromium-alpine or -debian (see .actrc and .github/act.sh).
 jobs:
     # the asset scripts, which run on the host and not in the workspaces:
     # the shell scripts with shellcheck, the Python with ruff (ruff.toml) and
@@ -46,7 +49,13 @@ jobs:
                   git ls-files -z '*.sh' | xargs -0 shellcheck
 
             - name: Check Python scripts
+              if: ${{ !env.ACT }}
               run: pipx run ruff==0.17.6 check --output-format github .
+
+            # the images of act have no pipx, but ruff
+            - name: Check Python scripts in act
+              if: env.ACT
+              run: ruff check --output-format github .
 
             # only the lightweight Python tests: with python3 and numpy, the
             # tests needing Blender's bpy skip themselves, and the music is
@@ -73,7 +82,7 @@ jobs:
     build:
         # no versions nor publishing while the scripts fail their checks
         needs: scripts
-        runs-on: ubuntu-latest
+        runs-on: ${{ github.actor == 'nektos/act' && 'chromium' || 'ubuntu-latest' }}
 
         permissions:
             # pushing the version commits and tags
@@ -91,13 +100,24 @@ jobs:
               with:
                   fetch-depth: 0
 
+            # in act Node 26 is the one of the image, as the Node of setup-node is
+            # not for Alpine; another one is for aljazmc/chromium-debian only, and
+            # act's tool cache, where it goes, belongs to root
+            - name: Prepare the tool cache of act
+              if: env.ACT && matrix.node-version != '26.x'
+              run: |
+                  sudo mkdir -p /opt/hostedtoolcache
+                  sudo chown -R "$(whoami)" /opt/hostedtoolcache
+
             - name: Install package manager
               run: |
-                  corepack enable
+                  # the images of act have yarn
+                  [ -n "$ACT" ] || corepack enable
                   corepack install
                   yarn install --mode update-lockfile
 
             - name: Setup NodeJS ${{ matrix.node-version }}
+              if: ${{ !env.ACT || matrix.node-version != '26.x' }}
               uses: actions/setup-node@v7
               with:
                   node-version: ${{ matrix.node-version }}
@@ -126,7 +146,13 @@ jobs:
             # servers, see playwright.config.ts
             - name: Install Playwright browser
               if: matrix.node-version == '26.x'
-              run: yarn playwright install --with-deps chromium
+              run: |
+                  # the images of act have Chromium; Playwright has none for Alpine
+                  if [ -n "$ACT" ] && command -v chromium; then
+                      echo "CHROMIUM=$(command -v chromium)" >> "$GITHUB_ENV"
+                      exit
+                  fi
+                  yarn playwright install --with-deps chromium
 
             - name: Run e2e tests
               if: matrix.node-version == '26.x'
@@ -153,21 +179,22 @@ jobs:
                   fi
 
             - name: Keep the performance measures
-              if: always() && matrix.node-version == '26.x'
+              if: always() && matrix.node-version == '26.x' && !env.ACT
               uses: actions/upload-artifact@v7
               with:
                   name: performance
                   path: .cache/performance/
                   if-no-files-found: ignore
 
-            # only the node 26 run versions and starts the publishing, the others just check
+            # only the node 26 run versions and starts the publishing, the others just check;
+            # act on localhost never does (!env.ACT)
             # monorepo moves tags a rebase left behind, then bumps the versions of the
             # packages changed since their last version by conventional commits, see
             # monorepo.config.ts, each committed and tagged, and pushes it all;
             # pushes of the workflow token start no runs, so this does not loop
             - name: Version changed packages
               id: version
-              if: matrix.node-version == '26.x' && (github.event_name == 'push' || inputs.publish)
+              if: matrix.node-version == '26.x' && (github.event_name == 'push' || inputs.publish) && !env.ACT
               run: |
                   # only the latest commit is released, an older run leaves it to the newer one
                   if [ "$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)" != "$(git rev-parse HEAD)" ]; then
@@ -183,7 +210,7 @@ jobs:
             # none yet, the ones monorepo just pushed, with notes from the
             # commits since the tag before, see .github/scripts/release.ts
             - name: Make the GitHub releases
-              if: matrix.node-version == '26.x' && (github.event_name == 'push' || inputs.publish) && steps.version.outputs.skip != 'true'
+              if: matrix.node-version == '26.x' && (github.event_name == 'push' || inputs.publish) && steps.version.outputs.skip != 'true' && !env.ACT
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
@@ -207,7 +234,7 @@ jobs:
             # version is not tagged there yet; workflow_dispatch is the one event the
             # workflow token can start runs with
             - name: Publish new versions
-              if: matrix.node-version == '26.x' && (github.event_name == 'push' || inputs.publish) && steps.version.outputs.skip != 'true'
+              if: matrix.node-version == '26.x' && (github.event_name == 'push' || inputs.publish) && steps.version.outputs.skip != 'true' && !env.ACT
               env:
                   GH_TOKEN: ${{ github.token }}
                   PREVIEW_TOKEN: ${{ secrets.GH_TOKEN }}

@@ -1,0 +1,4 @@
+-P ubuntu-latest=aljazmc/actions-alpine:latest
+-P chromium=aljazmc/chromium-alpine:latest
+-W .github/workflows/ci.yml
+--matrix node-version:26.x

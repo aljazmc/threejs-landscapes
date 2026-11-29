@@ -23,6 +23,8 @@ export default defineConfig({
     use: {
         ...devices["Desktop Chrome"],
         launchOptions: {
+            // another Chromium than Playwright's, e.g. the one of Alpine
+            executablePath: process.env.CHROMIUM,
             // WebGL on the software renderer, there is no GPU in containers
             args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
         },
