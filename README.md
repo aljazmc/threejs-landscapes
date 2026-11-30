@@ -38,7 +38,7 @@ It is a Yarn monorepo and a scrapyard of experiments, for half-baked ideas, quir
 
 ### Requirements
 
-Only Docker and Bash. Node and Yarn run in the `aljazmc/corepack-alpine` container, which `project.sh` sets up:
+Only Docker and Bash. Node and Yarn run in the `aljazmc/node-alpine` container, which `project.sh` sets up:
 
 ```sh
 ./project.sh start   # writes docker-compose.yml, installs the dependencies and serves the ptuj production build
