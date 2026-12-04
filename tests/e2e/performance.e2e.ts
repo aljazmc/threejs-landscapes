@@ -8,6 +8,7 @@ import {
 import { join } from "node:path";
 import { expect, test } from "playwright/test";
 import { PACKAGES } from "../../playwright.config.ts";
+import { READY } from "./helpers/page.ts";
 
 /**
  * Measures each package in Chromium: the load time, from the navigation to
@@ -24,17 +25,6 @@ import { PACKAGES } from "../../playwright.config.ts";
  * page that stopped loading or drawing, the numbers are for following the
  * trend.
  */
-
-/** What shows that a package has drawn its first frame. */
-const READY: Record<keyof typeof PACKAGES, string> = {
-    // the menu on the HUD, once the resources are loaded
-    bloodmoon: "hud",
-    hullbreach: "hud",
-    moonshadow: "hud",
-    // the labels, once both JSON files are loaded and the scene is set up
-    ptuj: "#root .labels .label",
-    starter: "#root canvas",
-};
 
 /** Budgets in milliseconds, far above what CI measures. */
 const BUDGET = { load: 60_000, frame: 10_000 };
