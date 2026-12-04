@@ -26,16 +26,16 @@ env:
     NODE_OPTIONS: "--experimental-vm-modules"
     NODE_NO_WARNINGS: "1"
 
-# On GitHub every job runs on ubuntu-latest. act, on localhost, runs scripts in
-# aljazmc/actions-alpine or -debian, which have Python and Ruff, and build in
-# aljazmc/chromium-alpine or -debian (see .actrc and .github/act.sh).
+# On GitHub every job runs on ubuntu-26.04. act, on localhost, runs scripts in
+# aljazmc/actions-debian, which has Python and Ruff, and build in
+# aljazmc/chromium-debian, both pinned by tag and digest in .actrc.
 jobs:
     # the asset scripts, which run on the host and not in the workspaces:
     # the shell scripts with shellcheck, the Python with ruff (ruff.toml) and
     # the lightweight Python tests (packages/*/tests/py/unit, no Blender nor
     # FluidSynth)
     scripts:
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-26.04
 
         steps:
             - name: Checkout code
@@ -82,7 +82,7 @@ jobs:
     build:
         # no versions nor publishing while the scripts fail their checks
         needs: scripts
-        runs-on: ${{ github.actor == 'nektos/act' && 'chromium' || 'ubuntu-latest' }}
+        runs-on: ${{ github.actor == 'nektos/act' && 'chromium' || 'ubuntu-26.04' }}
 
         permissions:
             # pushing the version commits and tags
@@ -100,9 +100,8 @@ jobs:
               with:
                   fetch-depth: 0
 
-            # in act Node 26 is the one of the image, as the Node of setup-node is
-            # not for Alpine; another one is for aljazmc/chromium-debian only, and
-            # act's tool cache, where it goes, belongs to root
+            # in act Node 26 is the one of the image; another one comes from
+            # setup-node, into act's tool cache, which belongs to root
             - name: Prepare the tool cache of act
               if: env.ACT && matrix.node-version != '26.x'
               run: |
@@ -147,7 +146,7 @@ jobs:
             - name: Install Playwright browser
               if: matrix.node-version == '26.x'
               run: |
-                  # the images of act have Chromium; Playwright has none for Alpine
+                  # the image of act has Chromium, which Playwright can use
                   if [ -n "$ACT" ] && command -v chromium; then
                       echo "CHROMIUM=$(command -v chromium)" >> "$GITHUB_ENV"
                       exit

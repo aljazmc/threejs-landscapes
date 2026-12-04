@@ -25,15 +25,12 @@ If you have an idea for a new feature or improvement, open an issue to discuss i
 
 ## CI on localhost
 
-CI runs on `ubuntu-latest` on GitHub. [act](https://github.com/nektos/act), e.g. as the `gh act` extension of the GitHub CLI, runs the same jobs on localhost, the scripts in [aljazmc/actions-alpine](https://hub.docker.com/r/aljazmc/actions-alpine) and the build in [aljazmc/chromium-alpine](https://hub.docker.com/r/aljazmc/chromium-alpine), with Alpine's Chromium:
+CI runs on `ubuntu-26.04` on GitHub. [act](https://github.com/nektos/act), e.g. as the `gh act` extension of the GitHub CLI, runs the same jobs on localhost, the scripts in [aljazmc/actions-debian](https://hub.docker.com/r/aljazmc/actions-debian) and the build in [aljazmc/chromium-debian](https://hub.docker.com/r/aljazmc/chromium-debian), with Debian's Chromium, both pinned by tag and digest in `.actrc`:
 
 ```sh
-gh act               # in the Alpine images, on Node 26
+gh act               # every job, on Node 26
 gh act -j scripts    # one job
-.github/act.sh       # in the Alpine images and, if they fail, in the Debian ones
 ```
-
-act can't fall back to other images, so only `.github/act.sh` tries `aljazmc/actions-debian` and `aljazmc/chromium-debian`.
 
 Nothing is versioned, released or published there.
 

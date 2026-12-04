@@ -43,7 +43,7 @@ if [[ ! -f docker-compose.yml ]]; then
     cat << EOF > docker-compose.yml
 services:
     node:
-        image: aljazmc/node-alpine:26.13.1
+        image: aljazmc/node-debian:26.13.1
         working_dir: $PWD
         volumes:
             - .:$PWD
@@ -71,15 +71,12 @@ composehack() {
 
 e2e() {
 
-    ## Runs the Playwright tests (packages/*/tests/ts/e2e/*.e2e.ts) in the
-    ## Playwright image of the installed version, which has the browsers:
+    ## Runs the Playwright tests (packages/*/tests/ts/e2e/*.e2e.ts) in
+    ## aljazmc/chromium-debian, with its Chromium and Node:
     ## ./project.sh e2e [playwright test arguments...], e.g. --project=ptuj,
     ## or the load and frame times with
     ## PERFORMANCE=1 ./project.sh e2e --project=performance --workers=1
-    local version
-    version=$(sed -n 's/^ *"version": "\(.*\)",$/\1/p' \
-        node_modules/playwright/package.json)
-    if [[ -z "$version" ]]; then
+    if [[ ! -f node_modules/playwright/package.json ]]; then
         echo "playwright is not installed, run ./project.sh start first"
         return 1
     fi
@@ -87,8 +84,8 @@ e2e() {
     docker run --rm --init --ipc=host --network=host \
         --user "$PROJECT_UID:$PROJECT_GID" -e HOME=/tmp \
         -e CI="${CI:-}" -e PERFORMANCE="${PERFORMANCE:-}" -e NODE_NO_WARNINGS=1 \
-        -v "$PWD:$PWD" -w "$PWD" \
-        "mcr.microsoft.com/playwright:v$version-noble" \
+        -e CHROMIUM=/usr/bin/chromium -v "$PWD:$PWD" -w "$PWD" \
+        aljazmc/chromium-debian:156.0.8078.114 \
         node .yarn/releases/yarn-4.18.1.cjs e2e "$@"
 
 }
@@ -112,11 +109,11 @@ docker compose run --rm node sh -c "printenv"
 pytests() {
 
     ## Runs pytests.py (packages/*/tests/py/unit/test_*.py) in the aljazmc images:
-    ## ./project.sh pytests [image...], the six below without images. Blender's
+    ## ./project.sh pytests [image...], the three below without images. Blender's
     ## run inside Blender, so the tests that need bpy run there too.
     local images=("$@") image failed=()
-    [[ ${#images[@]} -eq 0 ]] && images=(blender-alpine blender-debian \
-        inkscape-alpine inkscape-debian fluidsynth-alpine fluidsynth-debian)
+    [[ ${#images[@]} -eq 0 ]] && images=(blender-debian inkscape-debian \
+        fluidsynth-debian)
 
     for image in "${images[@]}"; do
         echo "### aljazmc/$image"
