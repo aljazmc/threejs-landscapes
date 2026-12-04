@@ -95,3 +95,31 @@ export function framesDrawn(page: Page): Promise<number> {
         () => (window as unknown as { framesDrawn: number }).framesDrawn,
     );
 }
+
+/**
+ * A small copy of what the scene canvas of a package shows: its pixels scaled
+ * down to 32 × 32, as text, read in an animation frame right after the scene
+ * drew it, while WebGL still holds the frame. Cheaper than a screenshot, which
+ * takes too long with the software WebGL of a CI runner.
+ */
+export function picture(page: Page, name: Package): Promise<string> {
+    return page.evaluate(
+        (selector) =>
+            new Promise<string>((resolve, reject) => {
+                requestAnimationFrame(() => {
+                    const scene =
+                        document.querySelector<HTMLCanvasElement>(selector);
+                    const copy = document.createElement("canvas");
+                    copy.width = copy.height = 32;
+                    const ctx = copy.getContext("2d");
+                    if (!scene || !ctx) {
+                        reject(new Error(`no canvas at ${selector}`));
+                        return;
+                    }
+                    ctx.drawImage(scene, 0, 0, 32, 32);
+                    resolve(ctx.getImageData(0, 0, 32, 32).data.join(","));
+                });
+            }),
+        SCENE[name],
+    );
+}
