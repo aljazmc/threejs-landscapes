@@ -62,8 +62,8 @@ docker compose run --rm node yarn <script>
 | `bp:<package>`, `bp:all` | production build into `packages/<package>/dist/`                                                                                                                                     |
 | `ct:<package>`, `ct:all` | type check                                                                                                                                                                           |
 | `test`                   | the TypeScript unit tests in `packages/*/tests/ts/unit/*.test.ts`, run in Node                                                                                                       |
-| `e2e`                    | the end-to-end tests in `packages/*/tests/ts/e2e/*.e2e.ts`, run with [Playwright](https://playwright.dev/) in Chromium against the development servers (`./project.sh e2e`)          |
-| `perf`                   | the load and frame times of every package in Chromium, one at a time (`tests/e2e/performance.e2e.ts`), into `.cache/performance/`                                                    |
+| `e2e`                    | the end-to-end tests in `packages/*/tests/ts/e2e/**/*.e2e.ts`, run with [Playwright](https://playwright.dev/) in Chromium against the development servers (`./project.sh e2e`)       |
+| `perf`                   | the load and frame times of every package in Chromium, one at a time (`tests/e2e/performance.e2e.ts`), into `.cache/performance/`, and the checks in `tests/e2e/performance/`        |
 | `lint`, `lint:w`         | lint and format check ([lintero](https://www.npmjs.com/package/@aljazmc/lintero) and [formatero](https://www.npmjs.com/package/@aljazmc/formatero)), and the same with fixes written |
 
 The formatter, the linter, the test runner and the release tool (formatero, lintero, testero and monorepo) are developed in [aljazmc](https://github.com/aljazmc/aljazmc), a monorepo of dependency-free TypeScript tools.
@@ -74,7 +74,9 @@ The unit tests import only modules that don't need the DOM. Neither they nor the
 
 The end-to-end tests need browsers, which the Node container doesn't have. `./project.sh e2e [args...]` runs `yarn e2e` in the `aljazmc/chromium-debian` image, with its Chromium, for example `./project.sh e2e --project=ptuj` for one package. `playwright.config.ts` starts each package's `s:<package>` development server on its own port (8101 to 8105).
 
-`yarn perf` (`PERFORMANCE=1 ./project.sh e2e --project=performance --workers=1` from the host) measures each package after a warm-up: the time from the navigation to the first drawn frame, and the mean, 95th percentile and slowest frame times. WebGL runs on SwiftShader, on the CPU, so the games, which draw their menu at the high quality, take about a second a frame there. The budgets only catch a page that stops loading or drawing; CI puts the table into the job summary and keeps the numbers as the `performance` artifact, to follow the trend.
+`yarn perf` (`PERFORMANCE=1 ./project.sh e2e --project=performance --workers=1` from the host) measures each package after a warm-up: the time from the navigation to the first drawn frame, and the mean, 95th percentile and slowest frame times. WebGL runs on SwiftShader, on the CPU, so the games, which draw their menu at the high quality, take about a second a frame there. The budgets only catch a page that stops loading or drawing; CI puts the table into the job summary and keeps the numbers as the `performance` artifact, to follow the trend. Two more checks run with it, one test a file in `tests/e2e/performance/`: the JavaScript heap of each package grows by at most 16 MB in the 15 seconds after its first frame, measured after a garbage collection, so nothing leaks frame by frame, and each package fetches every file once.
+
+Besides what each package tests of itself, every package has the same end-to-end tests, one a file: `offline/loads-without-the-network.e2e.ts` refuses every request that doesn't go to its own server, as without a network, and checks that it draws its first frame without making any; `animation/draws-frame-after-frame.e2e.ts` counts the frames it asks for with `requestAnimationFrame` after the first; `animation/the-picture-moves.e2e.ts` takes two pictures of its WebGL canvas a while apart and checks that they differ. What they share is in `tests/e2e/helpers/page.ts`.
 
 ### Code style
 
@@ -104,14 +106,16 @@ CI runs only `python3 pytests.py` with numpy, with no Blender or FluidSynth on t
 
 ### Script checks
 
-The shell and Python scripts are checked in CI with [ShellCheck](https://www.shellcheck.net/) and [Ruff](https://docs.astral.sh/ruff/) (`ruff.toml`: pyflakes, pycodestyle errors, sorted imports and bugbear, no line length). Neither runs in the Node container; run them from the repository root with Docker:
+The shell and Python scripts are checked in CI with [ShellCheck](https://www.shellcheck.net/) and [Ruff](https://docs.astral.sh/ruff/) (`ruff.toml`: pyflakes, pycodestyle errors, sorted imports and bugbear, no line length). Neither runs in the Node container; run them from the repository root in `aljazmc/actions-debian`, which has both, Ruff in the version CI pins:
 
 ```sh
-docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable $(git ls-files '*.sh')
-docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/io" -w /io ghcr.io/astral-sh/ruff:0.17.6 check .        # --fix to fix
+docker run --rm -v "$PWD:/w" -w /w --entrypoint shellcheck aljazmc/actions-debian:13.8-20261130 -x $(git ls-files '*.sh')
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w --entrypoint ruff aljazmc/actions-debian:13.8-20261130 check .   # --fix to fix
 ```
 
 `tests/sh/wrong-input.sh`, also run in CI, is a table of wrong and missing arguments to the root `project.sh`, the shooters' and ptuj's `project.sh` and `pytests.py`, each with the exit code and the message it must end with. The commands that would need Blender, FluidSynth or Python run with a `PATH` without them, so nothing is built, fetched or rendered. The root `project.sh` runs only its own functions (`clean`, `compose`, `composehack`, `e2e`, `node`, `pytests`, `start`) and prints its usage otherwise.
+
+`.github/test_per_fix.sh`, run by the `fixes` job of CI, checks that every `fix:` commit since 4 December 2026 changes a file in a `tests/` folder, the root's or a package's: the test that fails without the fix. Dependabot's `fix(deps):` updates are left out. Its own tests are in `tests/sh/github/test_per_fix/`, one a file, each in a throwaway git repository (`tests/sh/helpers/history.sh`), and CI runs every `tests/sh/**/test_*.sh`.
 
 Keep `# isort: split` in `shooter-scripts/blender/exportglb.py`: `common` has to be imported before `shooter`, because it puts the package's own modules first on the path.
 
