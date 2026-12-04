@@ -46,7 +46,7 @@ jobs:
             - name: Check shell scripts
               run: |
                   shellcheck --version | head -2
-                  git ls-files -z '*.sh' | xargs -0 shellcheck
+                  git ls-files -z '*.sh' | xargs -0 shellcheck -x
 
             - name: Check Python scripts
               if: ${{ !env.ACT }}
@@ -78,6 +78,30 @@ jobs:
             # a table of commands and what they print, without running a tool
             - name: Check wrong input
               run: PYTHONDONTWRITEBYTECODE=1 tests/sh/wrong-input.sh
+
+            # the tests of .github/test_per_fix.sh, one a file, in throwaway
+            # git repositories
+            - name: Run shell tests
+              run: |
+                  git config --global user.name CI
+                  git config --global user.email ci@localhost
+                  status=0
+                  for test in $(find tests/sh -name 'test_*.sh' | sort); do bash "$test" || status=1; done
+                  exit "$status"
+
+    # every fix since 4 December 2026 changes a test, see .github/test_per_fix.sh
+    fixes:
+        runs-on: ubuntu-26.04
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Check a test per fix
+              run: .github/test_per_fix.sh
 
     build:
         # no versions nor publishing while the scripts fail their checks
