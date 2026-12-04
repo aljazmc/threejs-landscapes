@@ -50,7 +50,9 @@ jobs:
               uses: actions/setup-node@v7
               with:
                   cache-dependency-path: "packages/hullbreach"
-                  node-version: "latest"
+                  # the Node of aljazmc/node-debian in .actrc, so a release
+                  # builds as CI and act did
+                  node-version: "26.13.1"
                   cache: "yarn"
 
             - name: Install package manager
