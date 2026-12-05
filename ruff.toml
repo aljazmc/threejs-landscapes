@@ -6,9 +6,7 @@ target-version = "py311"
 src = [
     "packages/hullbreach/assets-scripts/blender",
     "packages/hullbreach/assets-scripts/fluidsynth",
-    "packages/hullbreach/blender-scripts",
-    "packages/hullbreach/fluidsynth-scripts",
-    "packages/hullbreach/pillow-scripts",
+    "packages/hullbreach/assets-scripts/pillow",
 ]
 
 [lint]

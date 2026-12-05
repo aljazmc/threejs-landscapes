@@ -9,7 +9,7 @@ from common import root_dir
 # usage: python3 exportmap.py <module> <theme>
 #
 # Writes the level's layout for the game, src/res/<theme>-map.txt, from
-# layout() of the package's blender-scripts/<module>.py: one line per row of
+# layout() of assets-scripts/blender/<module>.py: one line per row of
 # cells, then the props and the start positions.
 if len(sys.argv) != 3:
     sys.exit("usage: python3 exportmap.py <module> <theme>")

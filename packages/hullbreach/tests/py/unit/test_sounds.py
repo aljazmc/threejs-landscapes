@@ -1,4 +1,4 @@
-"""The sound effects of fluidsynth-scripts/shooter-<name>: each is a clean
+"""The sound effects of assets-scripts/fluidsynth/shooter-<name>: each is a clean
 mono signal, and the committed src/res/shooter-<name>.wav is what the
 script writes now. The music (a Song for FluidSynth) is only built, not
 played. Needs numpy."""
@@ -16,7 +16,7 @@ except ImportError:
     numpy = None
 
 PACKAGE = Path(__file__).resolve().parents[3]
-SCRIPTS = PACKAGE / "fluidsynth-scripts"
+SCRIPTS = PACKAGE / "assets-scripts/fluidsynth"
 PROJECTS = sorted(p.name for p in SCRIPTS.iterdir()
                   if p.is_dir() and p.name.startswith("shooter-"))
 
@@ -25,7 +25,7 @@ PROJECTS = sorted(p.name for p in SCRIPTS.iterdir()
 class SoundsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sys.path[:0] = [str(SCRIPTS), str(PACKAGE / "assets-scripts/fluidsynth")]
+        sys.path[:0] = [str(SCRIPTS)]
         cls.song = importlib.import_module("song")
         cls.sound = importlib.import_module("sound")
 

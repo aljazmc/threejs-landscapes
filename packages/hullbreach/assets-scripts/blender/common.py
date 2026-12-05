@@ -1,19 +1,16 @@
 """Finds the package whose assets are built and the project to build.
 
-The package is two directories up from assets-scripts/blender/. Its
-blender-scripts/ comes first on the module path: the theme modules
-(shooter.py, aliens.py, shipmap.py, ...) and the projects are found there.
+The package is two directories up from assets-scripts/blender/, which
+holds the export scripts, the theme modules (shooter.py, aliens.py,
+shipmap.py) and the projects, and comes first on the module path.
 """
 
 import importlib
 import os
 import sys
 
-root_dir = os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__))))
-scripts_dir = os.path.join(root_dir, "blender-scripts")
-if not os.path.isdir(scripts_dir):
-    sys.exit(f"no blender-scripts in {root_dir}")
+scripts_dir = os.path.dirname(os.path.abspath(__file__))
+root_dir = os.path.dirname(os.path.dirname(scripts_dir))
 sys.path.insert(0, scripts_dir)
 
 
@@ -22,8 +19,8 @@ def load_project(target):
     function returned (a Sheet, or None for a model) with the output path (without
     extension) inside the package-level target directory.
 
-    A project blender-scripts/<theme>-<name>/ must provide <name>.py with a <name>()
-    function, e.g. blender-scripts/shooter-pod/pod.py:pod().
+    A project assets-scripts/blender/<theme>-<name>/ must provide <name>.py with a <name>()
+    function, e.g. assets-scripts/blender/shooter-pod/pod.py:pod().
     """
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if not args:

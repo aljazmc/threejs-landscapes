@@ -7,7 +7,7 @@ import * as THREE from "three";
  * everything is drawn with y negated: a mirror, which also turns every
  * rotation around Z the other way.
  *
- * The models (GLB, written by export_glb() of blender-scripts/shooter.py)
+ * The models (GLB, written by export_glb() of assets-scripts/blender/shooter.py)
  * are in Blender's own right handed axes, standing on the origin and facing
  * -Y.
  * The game reads them mirrored in X; mirrored once more for drawing, a

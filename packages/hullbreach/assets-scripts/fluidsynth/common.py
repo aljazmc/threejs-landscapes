@@ -1,18 +1,15 @@
 """Finds the package whose sounds are built and the project to build.
 
-The package is two directories up from assets-scripts/fluidsynth/, and
-the projects are in its fluidsynth-scripts/.
+The package is two directories up from assets-scripts/fluidsynth/, which
+holds the projects beside the export scripts.
 """
 
 import importlib
 import os
 import sys
 
-root_dir = os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__))))
-scripts_dir = os.path.join(root_dir, "fluidsynth-scripts")
-if not os.path.isdir(scripts_dir):
-    sys.exit(f"no fluidsynth-scripts in {root_dir}")
+scripts_dir = os.path.dirname(os.path.abspath(__file__))
+root_dir = os.path.dirname(os.path.dirname(scripts_dir))
 sys.path.insert(0, scripts_dir)
 
 
@@ -21,8 +18,8 @@ def load_project(target):
     what its function returned (samples or a Song) with the output path
     (without extension) inside the package-level target directory.
 
-    A project fluidsynth-scripts/<theme>-<name>/ must provide <name>.py with a
-    <name>() function, e.g. fluidsynth-scripts/shooter-laser/laser.py:laser().
+    A project assets-scripts/fluidsynth/<theme>-<name>/ must provide <name>.py with a
+    <name>() function, e.g. assets-scripts/fluidsynth/shooter-laser/laser.py:laser().
     """
     if len(sys.argv) < 2:
         sys.exit("usage: python3 assets-scripts/fluidsynth/export.py <project> [ogg] [wav]")

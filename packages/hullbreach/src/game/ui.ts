@@ -21,7 +21,7 @@ interface Glyph {
 
 /**
  * The Pixel Operator pixel font with the Polish and Slovenian letters added
- * (res/shooter-font.fnt and .png, written by pillow-scripts/font.py).
+ * (res/shooter-font.fnt and .png, written by assets-scripts/pillow/font.py).
  */
 class Font {
     readonly lineHeight: number;

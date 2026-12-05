@@ -1,5 +1,5 @@
 """Builders for the ten alien species, each exported as a model by its own
-project (blender-scripts/shooter-<species>).
+project (assets-scripts/blender/shooter-<species>).
 
 An alien stands on the origin facing -Y. Its parts hang from empties
 ("joints") which the game turns to animate it, so their names matter:

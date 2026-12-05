@@ -3,7 +3,7 @@
 Slovenian letters it lacks, composed from the letters and accents it has.
 German needs nothing new.
 
-usage: python3 pillow-scripts/font.py <font.fnt> <theme>
+usage: python3 assets-scripts/pillow/font.py <font.fnt> <theme>
 """
 
 import os
@@ -12,7 +12,8 @@ import xml.etree.ElementTree as ET
 
 from PIL import Image
 
-root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+root_dir = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
 CELL = 24  # glyphs are composed in cells this size, the cursor at (4, 0)
 
 

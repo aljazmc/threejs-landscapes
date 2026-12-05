@@ -1,6 +1,6 @@
 """Layout of the spaceship, written to src/res/shooter-map.txt by exportmap.py
 for the game, which builds the walls, floors and ceilings from it and puts
-the models (blender-scripts/shooter-<name>) where the props list says.
+the models (assets-scripts/blender/shooter-<name>) where the props list says.
 
 Cell (x, y) is a 1x1 m square of the deck: x runs along the ship from the
 stern (engine room, x = 0) to the bow (control room), y across it. The

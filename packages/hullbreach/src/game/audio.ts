@@ -38,7 +38,7 @@ interface Channel {
 
 /**
  * Sound effects and music (res/shooter-*.wav and .ogg, written by
- * fluidsynth-scripts/). Effects may overlap; sounds far from the commando
+ * assets-scripts/fluidsynth/). Effects may overlap; sounds far from the commando
  * are quieter. One piece of music plays at a time, looping or once, and
  * fades into the next.
  *

@@ -3,7 +3,7 @@ import * as Res from "./res";
 
 /**
  * The graphics of res/: the models (GLB, written by export_glb() of
- * blender-scripts/shooter.py), textures cut from the sprite sheets, and the
+ * assets-scripts/blender/shooter.py), textures cut from the sprite sheets, and the
  * materials and meshes of glows and beams.
  *
  * The game lights and blends in the colors as stored, without converting sRGB,

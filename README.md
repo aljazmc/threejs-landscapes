@@ -106,17 +106,15 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w --entrypoint ruff alja
 
 `.github/test_per_fix.sh`, run by the `fixes` job of CI, checks that every `fix:` commit since 4 December 2026 changes a file in a `tests/` folder, the root's or a package's: the test that fails without the fix. Dependabot's `fix(deps):` updates are left out. Its own tests are in `tests/sh/github/test_per_fix/`, one a file, each in a throwaway git repository (`tests/sh/helpers/history.sh`), and CI runs every `tests/sh/**/test_*.sh`.
 
-Keep `# isort: split` in `packages/hullbreach/assets-scripts/blender/exportglb.py`: `common` has to be imported before `shooter`, because it puts the package's own modules first on the path.
-
 ### Generated files
 
-Generated files are committed. Rebuild them on the host (not in Docker) with each package's scripts, and edit the scripts, never their output. A package keeps all of its asset scripts itself, so changing the assets of one never touches another. hullbreach's [`./project.sh`](packages/hullbreach/project.sh) runs the Blender and FluidSynth export code in its `assets-scripts/blender/` and `assets-scripts/fluidsynth/` on the projects in its `blender-scripts/` and `fluidsynth-scripts/`, which hold its theme, its level layout, its creatures and one project directory per asset.
+Generated files are committed. Rebuild them on the host (not in Docker) with each package's scripts, and edit the scripts, never their output. A package keeps all of its asset scripts itself, so changing the assets of one never touches another. hullbreach keeps them all in `assets-scripts/`, one folder a tool: `blender/` and `fluidsynth/` hold the export code beside the theme, the level layout, the creatures and one project directory per asset, and `pillow/` the font script. Its [`./project.sh`](packages/hullbreach/project.sh) runs them.
 
-| Package    | Command                        | Needs                                 | Makes                                                                                                                             |
-| ---------- | ------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| hullbreach | `./project.sh graphics`        | Blender                               | `src/res`: the map from the package's layout module, the textures and GLB models from `blender-scripts/<theme>-<name>/<name>.py`  |
-| hullbreach | `./project.sh audio`           | Python with numpy, FluidSynth, ffmpeg | `src/res`: the sound effects and music from `fluidsynth-scripts/<theme>-<name>/` (WAV effects; OGG and MP3 music, MP3 for Safari) |
-| hullbreach | `./project.sh font <font.fnt>` | Python with Pillow                    | `src/res/shooter-font.*` from `pillow-scripts/font.py`: Pixel Operator with č, š, ž, ą, ł…                                        |
+| Package    | Command                        | Needs                                 | Makes                                                                                                                                    |
+| ---------- | ------------------------------ | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| hullbreach | `./project.sh graphics`        | Blender                               | `src/res`: the map from the package's layout module, the textures and GLB models from `assets-scripts/blender/<theme>-<name>/<name>.py`  |
+| hullbreach | `./project.sh audio`           | Python with numpy, FluidSynth, ffmpeg | `src/res`: the sound effects and music from `assets-scripts/fluidsynth/<theme>-<name>/` (WAV effects; OGG and MP3 music, MP3 for Safari) |
+| hullbreach | `./project.sh font <font.fnt>` | Python with Pillow                    | `src/res/shooter-font.*` from `assets-scripts/pillow/font.py`: Pixel Operator with č, š, ž, ą, ł…                                        |
 
 ### Layout
 
@@ -134,10 +132,10 @@ packages/<package>/
 
 packages/hullbreach/
 ├── project.sh            graphics | audio | font <font.fnt>: rebuilds src/res
-├── assets-scripts/       blender/ (common.py, export*.py, saveblend.py), fluidsynth/ (common.py, export.py, song.py, sound.py)
-├── blender-scripts/      shooter.py, aliens.py, shipmap.py and one shooter-<name>/ per model or texture
-├── fluidsynth-scripts/   one shooter-<name>/ per sound effect or piece of music
-└── pillow-scripts/       font.py
+└── assets-scripts/
+    ├── blender/          common.py, export*.py, saveblend.py, shooter.py, aliens.py, shipmap.py and one shooter-<name>/ per model or texture
+    ├── fluidsynth/       common.py, export.py, song.py, sound.py and one shooter-<name>/ per sound effect or piece of music
+    └── pillow/           font.py
 ```
 
 [`CLAUDE.md`](CLAUDE.md) describes every package's modules in detail.

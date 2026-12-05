@@ -131,7 +131,7 @@ const HEAD_RADIUS = { min: 0.2, max: 0.4 };
 
 /**
  * One of the ten alien boarders: its model (res/shooter-<species>.glb),
- * the animation of its joints (see blender-scripts/aliens.py for their
+ * the animation of its joints (see assets-scripts/blender/aliens.py for their
  * names) and its mind. Aliens roam the ship aimlessly, each on its own,
  * until the player hurts them; then they hunt the player and strike with
  * their claws.
