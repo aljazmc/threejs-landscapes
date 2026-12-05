@@ -1,0 +1,8 @@
+#!/bin/bash
+#
+# Stand-in for ffmpeg in the sandbox of tests/sh/lib.sh: writes its call to
+# calls.log and fails when its arguments contain $FAIL_ON.
+
+echo "ffmpeg $*" >> calls.log
+[[ -n "$FAIL_ON" && "$*" == *"$FAIL_ON"* ]] && exit 1
+exit 0

@@ -107,7 +107,9 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w --entrypoint ruff alja
 
 `tests/sh/wrong-input.sh`, also run in CI, is a table of wrong and missing arguments to the root `project.sh`, hullbreach's `project.sh` and `pytests.py`, each with the exit code and the message it must end with. The commands that would need Blender or FluidSynth run with a `PATH` without them, so nothing is built, fetched or rendered. The root `project.sh` runs only its own functions (`clean`, `compose`, `composehack`, `e2e`, `node`, `pytests`, `start`) and prints its usage otherwise.
 
-`.github/test_per_fix.sh`, run by the `fixes` job of CI, checks that every `fix:` commit since 4 December 2026 changes a file in a `tests/` folder, the root's or a package's: the test that fails without the fix. Dependabot's `fix(deps):` updates are left out. Its own tests are in `tests/sh/github/test_per_fix/`, one a file, each in a throwaway git repository (`tests/sh/helpers/history.sh`), and CI runs every `tests/sh/**/test_*.sh`.
+`.github/test_per_fix.sh`, run by the `fixes` job of CI, checks that every `fix:` commit since 4 December 2026 changes a file in a `tests/` folder, the root's or a package's: the test that fails without the fix. Dependabot's `fix(deps):` updates are left out. Its own tests are in `tests/sh/github/test_per_fix/`, one a file, each in a throwaway git repository (`tests/sh/helpers/history.sh`), and CI runs every `tests/sh/**/test_*.sh` and `packages/*/tests/sh/test_*.sh`.
+
+hullbreach's `project.sh` has its own tests in `packages/hullbreach/tests/sh/` (`test_graphics.sh`, `test_audio.sh`, `test_font.sh`, `test_usage.sh`), as in the aljazmc/blender-scripts and fluidsynth-scripts repos: `lib.sh` copies `project.sh` into a sandbox with a few fake projects and puts stand-ins for `blender`, `python3`, `fluidsynth` and `ffmpeg` (`fake/`) on the `PATH`, which only log their calls. The tests check which exporter runs for each project, in what order, that a failed export stops it, and that it refuses to start without a tool or Python module. Run one with `bash packages/hullbreach/tests/sh/test_audio.sh`.
 
 ### Generated files
 

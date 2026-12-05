@@ -1,0 +1,15 @@
+#!/bin/bash
+#
+# Stand-in for python3 in the sandbox of tests/sh/lib.sh: answers the
+# "import <module>" of project.sh, failing for the modules in $MISSING,
+# writes every other call to calls.log and fails when its arguments contain
+# $FAIL_ON.
+
+if [ "$1" = "-c" ]; then
+    module=${2#import }
+    [[ " $MISSING " == *" $module "* ]] && exit 1
+    exit 0
+fi
+echo "python3 $*" >> calls.log
+[[ -n "$FAIL_ON" && "$*" == *"$FAIL_ON"* ]] && exit 1
+exit 0

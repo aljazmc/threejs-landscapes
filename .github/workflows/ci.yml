@@ -80,13 +80,14 @@ jobs:
               run: PYTHONDONTWRITEBYTECODE=1 tests/sh/wrong-input.sh
 
             # the tests of .github/test_per_fix.sh, one a file, in throwaway
-            # git repositories
+            # git repositories, and of the packages' project.sh, in sandboxes
+            # with stand-ins for their tools (packages/*/tests/sh)
             - name: Run shell tests
               run: |
                   git config --global user.name CI
                   git config --global user.email ci@localhost
                   status=0
-                  for test in $(find tests/sh -name 'test_*.sh' | sort); do bash "$test" || status=1; done
+                  for test in $(find tests/sh packages/*/tests/sh -name 'test_*.sh' 2> /dev/null | sort); do bash "$test" || status=1; done
                   exit "$status"
 
     # every fix since 4 December 2026 changes a test, see .github/test_per_fix.sh
