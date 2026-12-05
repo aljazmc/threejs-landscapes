@@ -25,6 +25,8 @@ TABLE=$(cat << 'EOF'
 1|usage: ./project.sh clean|./project.sh
 1|usage: ./project.sh clean|./project.sh nosuch
 1|usage: ./project.sh clean|./project.sh ls -la
+1|usage: ./project.sh clean [-n]|cd "$WORK" && ./project.sh clean nosuch
+1|is not the root of a git repository|cd "$WORK" && ./project.sh clean -n
 1|playwright is not installed|cd "$WORK" && ./project.sh e2e --project=hullbreach
 1|usage: ./project.sh graphics | audio | font <font.fnt>|packages/hullbreach/project.sh
 1|usage: ./project.sh font <font.fnt|packages/hullbreach/project.sh font

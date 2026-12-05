@@ -10,29 +10,77 @@ PROJECT_GID=$(id -g)
 
 clean() {
 
-    docker compose down -v --rmi all --remove-orphans
-    rm -rf \
-        coverage \
-        node_modules \
-        packages/*/dist \
-        .cache \
-        .yarn/berry \
-        .yarn/bin \
-        .yarn/cache \
-        .yarn/sdks \
-        .yarn/unplugged
+    ## Removes what installs, builds and test runs leave behind: the node
+    ## container, node_modules, Yarn's files, the builds, the caches and
+    ## docker-compose.yml: ./project.sh clean [-n], -n listing them only.
+    ## It works in the repository of this script whichever directory it runs
+    ## from, and removes only files git ignores and does not track, so never a
+    ## committed file, .env, .secrets or the editor's and Claude's files. The
+    ## image stays, as other projects share it.
+    local dry=""
+    case "${1:-}" in
+        "") ;;
+        -n | --dry-run) dry=1 ;;
+        *)
+            echo "usage: ./project.sh clean [-n]" >&2
+            exit 1
+            ;;
+    esac
 
-    find . \( -type f \
-        -name "*.d.ts" \
-        -o -name "*.js" \
-        -o -name "*.jsx" \
-        -o -name "*.tsbuildinfo" \
-        -o -name ".pnp.loader.mjs" \
-        -o -name ".pnp.cjs" \
-        -o -name "docker-compose.yml" \
-        -o -name "install-state.gz" \
-        \) \
-        -delete
+    local root
+    root=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+    cd "$root" || exit 1
+    if [[ ! -f package.json || "$(git rev-parse --show-toplevel 2> /dev/null)" != "$root" ]]; then
+        echo "clean: $root is not the root of a git repository with package.json, nothing removed" >&2
+        exit 1
+    fi
+
+    # whole folders, each only if git ignores it and tracks nothing in it
+    local folders=(coverage node_modules .cache .yarn/berry .yarn/bin .yarn/cache .yarn/sdks .yarn/unplugged)
+    local folder
+    for folder in packages/*/dist; do
+        folders+=("$folder")
+    done
+
+    # generated files anywhere else, by name
+    local files=() file
+    while IFS= read -r -d '' file; do
+        case "${file##*/}" in
+            *.d.ts | *.js | *.jsx | *.tsbuildinfo | .pnp.cjs | .pnp.loader.mjs | docker-compose.yml | install-state.gz)
+                files+=("$file")
+                ;;
+        esac
+    done < <(git ls-files -z --others --ignored --exclude-standard -- . "${folders[@]/#/:!:}")
+
+    local remove=()
+    for folder in "${folders[@]}"; do
+        [[ -e "$folder" ]] || continue
+        if ! git check-ignore -q "$folder/"; then
+            echo "clean: keeping $folder, git does not ignore it" >&2
+        elif [[ -n "$(git ls-files -- "$folder")" ]]; then
+            echo "clean: keeping $folder, git tracks files in it" >&2
+        else
+            remove+=("$folder")
+        fi
+    done
+    remove+=("${files[@]}")
+
+    if [[ -n "$dry" ]]; then
+        [[ -f docker-compose.yml ]] && echo "would stop and remove the node container"
+        for file in "${remove[@]}"; do
+            echo "would remove $file"
+        done
+        return 0
+    fi
+
+    # before docker-compose.yml goes, which it needs
+    if [[ -f docker-compose.yml ]] && command -v docker > /dev/null; then
+        docker compose down -v --remove-orphans
+    fi
+    for file in "${remove[@]}"; do
+        rm -rf -- "$file"
+        echo "removed $file"
+    done
 
 }
 
@@ -152,7 +200,7 @@ start() {
 
 usage() {
 
-    echo "usage: ./project.sh clean | compose | composehack | e2e [args...] | node | pytests [image...] | start" >&2
+    echo "usage: ./project.sh clean [-n] | compose | composehack | e2e [args...] | node | pytests [image...] | start" >&2
     exit 1
 
 }

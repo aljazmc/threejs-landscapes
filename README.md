@@ -34,7 +34,7 @@ Only Docker and Bash. Node and Yarn run in the `aljazmc/node-debian` container, 
 
 ```sh
 ./project.sh start   # writes docker-compose.yml, installs the dependencies and serves the hullbreach production build
-./project.sh clean   # removes the container, node_modules, the builds and the generated docker-compose.yml
+./project.sh clean   # removes the container, node_modules, the builds and the generated docker-compose.yml (-n lists them only)
 ```
 
 `docker-compose.yml` is generated and gitignored. On GNU/Linux, `start` also sets the container's user to yours so files it writes stay yours. Every Yarn command then runs as:
@@ -105,7 +105,7 @@ docker run --rm -v "$PWD:/w" -w /w --entrypoint shellcheck aljazmc/actions-debia
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w --entrypoint ruff aljazmc/actions-debian:13.8-20261130 check .   # --fix to fix
 ```
 
-`tests/sh/wrong-input.sh`, also run in CI, is a table of wrong and missing arguments to the root `project.sh`, hullbreach's `project.sh` and `pytests.py`, each with the exit code and the message it must end with. The commands that would need Blender or FluidSynth run with a `PATH` without them, so nothing is built, fetched or rendered. The root `project.sh` runs only its own functions (`clean`, `compose`, `composehack`, `e2e`, `node`, `pytests`, `start`) and prints its usage otherwise.
+`tests/sh/wrong-input.sh`, also run in CI, is a table of wrong and missing arguments to the root `project.sh`, hullbreach's `project.sh` and `pytests.py`, each with the exit code and the message it must end with. The commands that would need Blender or FluidSynth run with a `PATH` without them, so nothing is built, fetched or rendered. The root `project.sh` runs only its own functions (`clean`, `compose`, `composehack`, `e2e`, `node`, `pytests`, `start`) and prints its usage otherwise. Its `clean` works in its own repository whichever directory it runs from, and removes only files git ignores and does not track (never `.env`, `.secrets`, a committed file or the shared image); `tests/sh/project/test_clean.sh` checks that in a throwaway repository.
 
 `.github/test_per_fix.sh`, run by the `fixes` job of CI, checks that every `fix:` commit since 4 December 2026 changes a file in a `tests/` folder, the root's or a package's: the test that fails without the fix. Dependabot's `fix(deps):` updates are left out. Its own tests are in `tests/sh/github/test_per_fix/`, one a file, each in a throwaway git repository (`tests/sh/helpers/history.sh`), and CI runs every `tests/sh/**/test_*.sh` and `packages/*/tests/sh/test_*.sh`.
 
