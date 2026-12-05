@@ -1,16 +1,20 @@
-"""Runs the Python unit tests of the packages,
-packages/<package>/tests/py/unit/test_*.py,
-with unittest from the standard library, so it needs no pytest.
+"""Runs the Python tests of the packages with unittest from the standard
+library, so it needs no pytest. A package has up to two kinds of suites:
 
-    python3 pytests.py [package...]
-    blender -b --factory-startup --python-exit-code 1 -P pytests.py -- [package...]
+    <package>         packages/<package>/tests/py/unit/test_*.py
+    <package>/<tool>  packages/<package>/assets-scripts/<tool>/tests/py,
+                      the tests of the tool's scripts, one test a file in
+                      tests/py/tests/ and its subfolders
 
-Without packages it runs those of every package that has tests/py/unit, each in
-a process of its own (python3, or Blender again), as the packages' scripts
-share module names (castlemap, shooter, ...). Tests that need Blender's bpy
-or numpy skip themselves where those are missing, so it runs with any of
-Blender's, Inkscape's or FluidSynth's Python; ./project.sh pytests runs it
-in the aljazmc/* images.
+    python3 pytests.py [package | package/tool ...]
+    blender -b --factory-startup --python-exit-code 1 -P pytests.py -- [...]
+
+A package names all its suites. With one suite it runs here; with more, or
+none named (all of them), each runs in a process of its own (python3, or
+Blender again), as the suites' scripts share module names (common, ...).
+Tests that need Blender, numpy or Pillow skip themselves where those are
+missing, so it runs with any of Blender's, Inkscape's or FluidSynth's
+Python; ./project.sh pytests runs it in the aljazmc/* images.
 """
 
 import os
@@ -27,8 +31,22 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 PACKAGES = os.path.join(ROOT, "packages")
 
 
-def tests_of(package):
+def directory(suite):
+    """The folder of a suite's tests, whether or not it exists."""
+    package, _, tool = suite.partition("/")
+    if tool:
+        return os.path.join(PACKAGES, package, "assets-scripts", tool, "tests", "py")
     return os.path.join(PACKAGES, package, "tests", "py", "unit")
+
+
+def suites_of(package):
+    """The suites a package has: its unit tests, then one per tool."""
+    found = [package] if os.path.isdir(directory(package)) else []
+    tools = os.path.join(PACKAGES, package, "assets-scripts")
+    if os.path.isdir(tools):
+        found += [f"{package}/{tool}" for tool in sorted(os.listdir(tools))
+                  if os.path.isdir(directory(f"{package}/{tool}"))]
+    return found
 
 
 def arguments():
@@ -38,38 +56,48 @@ def arguments():
     return [] if bpy else sys.argv[1:]
 
 
-def run_each(packages):
+def expand(names):
+    """The suites the arguments name; a package without suites stays as it
+    is, so that it fails when it runs."""
+    suites = []
+    for name in names:
+        suites += [name] if "/" in name else suites_of(name) or [name]
+    return suites
+
+
+def run_each(suites):
     if bpy:
         command = [bpy.app.binary_path, "-b", "--factory-startup",
                    "--python-exit-code", "1", "-P", __file__, "--"]
     else:
         command = [sys.executable, __file__]
-    failed = [p for p in packages
-              if subprocess.run(command + [p]).returncode != 0]
+    failed = [s for s in suites
+              if subprocess.run(command + [s]).returncode != 0]
     where = f"Blender {bpy.app.version_string}" if bpy else \
         f"Python {sys.version.split()[0]}"
-    print(f"\n{len(packages) - len(failed)} of {len(packages)} packages "
+    print(f"\n{len(suites) - len(failed)} of {len(suites)} suites "
           f"passed with {where}" + (f"; failed: {', '.join(failed)}"
                                     if failed else ""))
     return not failed
 
 
-def run(package):
-    directory = tests_of(package)
-    if not os.path.isdir(directory):
-        print(f"{package} has no tests/py/unit", flush=True)
+def run(suite):
+    start = directory(suite)
+    if not os.path.isdir(start):
+        print(f"{suite} has no Python tests", flush=True)
         return False
-    print(f"\n=== {package}", flush=True)
-    suite = unittest.defaultTestLoader.discover(
-        directory, pattern="test_*.py", top_level_dir=directory)
-    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    print(f"\n=== {suite}", flush=True)
+    tests = unittest.defaultTestLoader.discover(
+        start, pattern="test_*.py", top_level_dir=start)
+    result = unittest.TextTestRunner(verbosity=2).run(tests)
     return result.wasSuccessful()
 
 
 def main():
-    packages = arguments() or sorted(
-        p for p in os.listdir(PACKAGES) if os.path.isdir(tests_of(p)))
-    ok = run(packages[0]) if len(packages) == 1 else run_each(packages)
+    names = arguments() or sorted(
+        p for p in os.listdir(PACKAGES) if suites_of(p))
+    suites = expand(names)
+    ok = run(suites[0]) if len(suites) == 1 else run_each(suites)
     sys.exit(0 if ok else 1)
 
 

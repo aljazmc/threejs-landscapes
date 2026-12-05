@@ -78,20 +78,23 @@ Each package's `tsconfig.json` extends the root one and keeps `"emitDeclarationO
 
 ### Python tests
 
-Every package has its TypeScript unit tests in `tests/ts/unit/`, its end-to-end tests in `tests/ts/e2e/` and its Python tests, `tests/py/unit/test_*.py`, beside them. The Python tests use `unittest` from the standard library and run on the host, not in the Node container:
+Every package has its TypeScript unit tests in `tests/ts/unit/` and its end-to-end tests in `tests/ts/e2e/`. Its Python tests are in suites: the package's own in `tests/py/unit/test_*.py`, and each tool folder of its asset scripts has its own, in `assets-scripts/<tool>/tests/py/` beside the tool's `scripts/`. There the helpers lie in `tests/py/` and the tests, one test a file, named for what they check, in `tests/py/tests/` and its subfolders (`common/`, `map/`, `sound/`…). The Python tests use `unittest` from the standard library and run on the host, not in the Node container:
 
 ```sh
-python3 pytests.py [package...]                                                    # skips the tests that need Blender
-blender -b --factory-startup --python-exit-code 1 -P pytests.py -- [package...]    # all of them
-./project.sh pytests [image...]                                                    # in the aljazmc/* Docker images
+python3 pytests.py [package | package/tool ...]                                       # skips the tests that need Blender
+blender -b --factory-startup --python-exit-code 1 -P pytests.py -- [package...]       # all of them
+./project.sh pytests [image...]                                                       # in the aljazmc/* Docker images
+cd packages/hullbreach/assets-scripts/fluidsynth && python3 -m unittest discover tests/py -p test_key_names.py   # one test
 ```
 
-CI runs only `python3 pytests.py` with numpy, with no Blender or FluidSynth on the runner. `./project.sh pytests` runs them all in `aljazmc/blender-debian` (inside Blender), and in `fluidsynth-debian` (with its Python, skipping the Blender tests). `pytests.py` runs each package in a process of its own, because the packages' scripts share module names.
+CI runs only `python3 pytests.py` with numpy and Pillow, with no Blender or FluidSynth on the runner. `./project.sh pytests` runs them all in `aljazmc/blender-debian` (inside Blender), and in `fluidsynth-debian` (with its Python, skipping the Blender tests). `pytests.py` runs each suite in a process of its own, because the scripts share module names (`common`…).
 
-| Package    | `tests/py/unit`   | Checks                                                                                                    | Needs |
-| ---------- | ----------------- | --------------------------------------------------------------------------------------------------------- | ----- |
-| hullbreach | `test_sounds.py`  | every sound effect is a clean mono signal within ±1 and byte for byte its committed WAV                   | numpy |
-| starter    | `test_package.py` | the package is wired into the monorepo; it reads its own folder name, so a copy of the starter passes too | —     |
+| Suite                 | Folder                                     | Checks                                                                                                                                                                                                             | Needs                        |
+| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| hullbreach/blender    | `assets-scripts/blender/tests/py/tests`    | `load_project()`; the level (walled in, props on floor, every alien and doorway reachable, the committed map); the projects and their files; in Blender, every project builds its sheet or a model of valid meshes | Blender for `scenes/`        |
+| hullbreach/fluidsynth | `assets-scripts/fluidsynth/tests/py/tests` | `load_project()`; the synthesis of `sound.py`; keys, chords and valid MIDI of `song.py`; every effect clean and byte for byte its committed WAV, the music's OGG and MP3                                           | numpy                        |
+| hullbreach/pillow     | `assets-scripts/pillow/tests/py/tests`     | the committed font has every added letter inside its atlas; how `font.py` composes accents, ogonek and stroke, and extends a test font                                                                             | Pillow, but for `committed/` |
+| starter               | `tests/py/unit`                            | the package is wired into the monorepo; it reads its own folder name, so a copy of the starter passes too                                                                                                          | —                            |
 
 ### Script checks
 
@@ -108,13 +111,13 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w --entrypoint ruff alja
 
 ### Generated files
 
-Generated files are committed. Rebuild them on the host (not in Docker) with each package's scripts, and edit the scripts, never their output. A package keeps all of its asset scripts itself, so changing the assets of one never touches another. hullbreach keeps them all in `assets-scripts/`, one folder a tool: `blender/` and `fluidsynth/` hold the export code beside the theme, the level layout, the creatures and one project directory per asset, and `pillow/` the font script. Its [`./project.sh`](packages/hullbreach/project.sh) runs them.
+Generated files are committed. Rebuild them on the host (not in Docker) with each package's scripts, and edit the scripts, never their output. A package keeps all of its asset scripts itself, so changing the assets of one never touches another. hullbreach keeps them all in `assets-scripts/`, one folder a tool, each with its `scripts/` and their `tests/`: `blender/scripts/` and `fluidsynth/scripts/` hold the export code beside the theme, the level layout, the creatures and one project directory per asset, and `pillow/scripts/` the font script. Its [`./project.sh`](packages/hullbreach/project.sh) runs them.
 
-| Package    | Command                        | Needs                                 | Makes                                                                                                                                    |
-| ---------- | ------------------------------ | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| hullbreach | `./project.sh graphics`        | Blender                               | `src/res`: the map from the package's layout module, the textures and GLB models from `assets-scripts/blender/<theme>-<name>/<name>.py`  |
-| hullbreach | `./project.sh audio`           | Python with numpy, FluidSynth, ffmpeg | `src/res`: the sound effects and music from `assets-scripts/fluidsynth/<theme>-<name>/` (WAV effects; OGG and MP3 music, MP3 for Safari) |
-| hullbreach | `./project.sh font <font.fnt>` | Python with Pillow                    | `src/res/shooter-font.*` from `assets-scripts/pillow/font.py`: Pixel Operator with č, š, ž, ą, ł…                                        |
+| Package    | Command                        | Needs                                 | Makes                                                                                                                                            |
+| ---------- | ------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| hullbreach | `./project.sh graphics`        | Blender                               | `src/res`: the map from the package's layout module, the textures and GLB models from `assets-scripts/blender/scripts/<theme>-<name>/<name>.py`  |
+| hullbreach | `./project.sh audio`           | Python with numpy, FluidSynth, ffmpeg | `src/res`: the sound effects and music from `assets-scripts/fluidsynth/scripts/<theme>-<name>/` (WAV effects; OGG and MP3 music, MP3 for Safari) |
+| hullbreach | `./project.sh font <font.fnt>` | Python with Pillow                    | `src/res/shooter-font.*` from `assets-scripts/pillow/scripts/font.py`: Pixel Operator with č, š, ž, ą, ł…                                        |
 
 ### Layout
 
@@ -126,16 +129,22 @@ packages/<package>/
 ├── src/…                 the app (hullbreach: src/game/, generated src/res/)
 ├── tests/ts/unit/        TypeScript tests of the DOM-free modules, run by testero in Node
 ├── tests/ts/e2e/         end-to-end tests of the app in Chromium, run by Playwright
-├── tests/py/unit/        Python tests of the package's scripts, run by pytests.py
+├── tests/py/unit/        Python tests of the package (starter), run by pytests.py
 ├── README.md             for players and users, published with the app
 └── LICENSE             (hullbreach; starter uses the root one)
 
 packages/hullbreach/
 ├── project.sh            graphics | audio | font <font.fnt>: rebuilds src/res
-└── assets-scripts/
-    ├── blender/          common.py, export*.py, saveblend.py, shooter.py, aliens.py, shipmap.py and one shooter-<name>/ per model or texture
-    ├── fluidsynth/       common.py, export.py, song.py, sound.py and one shooter-<name>/ per sound effect or piece of music
-    └── pillow/           font.py
+└── assets-scripts/      one folder a tool, each with scripts/ and tests/py/
+    ├── blender/
+    │   ├── scripts/      common.py, export*.py, saveblend.py, shooter.py, aliens.py, shipmap.py and one shooter-<name>/ per model or texture
+    │   └── tests/py/     helpers (blender.py, map_file.py, projects.py, load_common.py) and tests/{common,map,projects,scenes}/test_*.py
+    ├── fluidsynth/
+    │   ├── scripts/      common.py, export.py, song.py, sound.py and one shooter-<name>/ per sound effect or piece of music
+    │   └── tests/py/     helpers (projects.py, midi_reader.py, load_common.py) and tests/{common,sound,song,projects}/test_*.py
+    └── pillow/
+        ├── scripts/      font.py
+        └── tests/py/     helpers (font_file.py, load_font.py) and tests/{committed,compose}/test_*.py
 ```
 
 [`CLAUDE.md`](CLAUDE.md) describes every package's modules in detail.

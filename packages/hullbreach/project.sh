@@ -43,27 +43,27 @@ projects() {
 
 graphics() {
 
-    ## Writes src/res/<theme>-map.txt from assets-scripts/blender/<MAP>.py and
-    ## renders assets-scripts/blender/<theme>-<name>/<name>.py with Blender into
+    ## Writes src/res/<theme>-map.txt from assets-scripts/blender/scripts/<MAP>.py and
+    ## renders assets-scripts/blender/scripts/<theme>-<name>/<name>.py with Blender into
     ## src/res/<theme>-<name>.png or, for projects declaring EXPORT = "glb",
     ## into the model src/res/<theme>-<name>.glb
     require blender python3
 
     echo "Writing src/res/$THEME-map.txt"
-    python3 "$SCRIPTS/blender/exportmap.py" "$MAP" "$THEME" || exit 1
+    python3 "$SCRIPTS/blender/scripts/exportmap.py" "$MAP" "$THEME" || exit 1
 
-    for project in $(projects "$SCRIPTS/blender"); do
+    for project in $(projects "$SCRIPTS/blender/scripts"); do
         format=png
-        grep -qs '^EXPORT = "glb"' "$SCRIPTS/blender/$project/${project##*-}.py" && format=glb
+        grep -qs '^EXPORT = "glb"' "$SCRIPTS/blender/scripts/$project/${project##*-}.py" && format=glb
         echo "Rendering src/res/$project.$format"
-        blender -b --python-exit-code 1 -P "$SCRIPTS/blender/export$format.py" -- "$project" > /dev/null || exit 1
+        blender -b --python-exit-code 1 -P "$SCRIPTS/blender/scripts/export$format.py" -- "$project" > /dev/null || exit 1
     done
 
 }
 
 audio() {
 
-    ## Writes assets-scripts/fluidsynth/<theme>-<name>/<name>.py into src/res:
+    ## Writes assets-scripts/fluidsynth/scripts/<theme>-<name>/<name>.py into src/res:
     ## sound effects synthesized with numpy as <theme>-<name>.wav, or, for
     ## projects returning a Song, music played by FluidSynth with a GM
     ## soundfont as <theme>-<name>.ogg and .mp3 (for Safari, which decodes no
@@ -71,15 +71,15 @@ audio() {
     require python3 fluidsynth ffmpeg
     require_module numpy numpy
 
-    for project in $(projects "$SCRIPTS/fluidsynth"); do
-        if grep -qs 'Song(' "$SCRIPTS/fluidsynth/$project/${project##*-}.py"; then
+    for project in $(projects "$SCRIPTS/fluidsynth/scripts"); do
+        if grep -qs 'Song(' "$SCRIPTS/fluidsynth/scripts/$project/${project##*-}.py"; then
             echo "Writing src/res/$project.ogg and .mp3"
-            python3 "$SCRIPTS/fluidsynth/export.py" "$project" || exit 1
+            python3 "$SCRIPTS/fluidsynth/scripts/export.py" "$project" || exit 1
             ffmpeg -hide_banner -loglevel error -y -i "src/res/$project.ogg" \
                 -c:a libmp3lame -q:a 4 "src/res/$project.mp3" || exit 1
         else
             echo "Writing src/res/$project.wav"
-            python3 "$SCRIPTS/fluidsynth/export.py" "$project" wav || exit 1
+            python3 "$SCRIPTS/fluidsynth/scripts/export.py" "$project" wav || exit 1
         fi
     done
 
@@ -87,7 +87,7 @@ audio() {
 
 font() {
 
-    ## Writes src/res/<theme>-font.fnt and .png with assets-scripts/pillow/font.py:
+    ## Writes src/res/<theme>-font.fnt and .png with assets-scripts/pillow/scripts/font.py:
     ## the Pixel Operator pixel font with the Polish and Slovenian letters it
     ## lacks
     if [[ ! -f "$1" || ! -f "${1%.fnt}.png" ]]; then
@@ -98,7 +98,7 @@ font() {
     require_module PIL Pillow
 
     echo "Writing src/res/$THEME-font.fnt"
-    python3 "$SCRIPTS/pillow/font.py" "$1" "$THEME" || exit 1
+    python3 "$SCRIPTS/pillow/scripts/font.py" "$1" "$THEME" || exit 1
 
 }
 

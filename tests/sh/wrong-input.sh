@@ -31,8 +31,9 @@ TABLE=$(cat << 'EOF'
 1|usage: ./project.sh font <font.fnt|packages/hullbreach/project.sh font missing.fnt
 1|blender is required|$BARE packages/hullbreach/project.sh graphics
 1|python3 is required|$BARE packages/hullbreach/project.sh audio
-1|nosuch has no tests/py/unit|python3 pytests.py nosuch
-1|0 of 2 packages passed|python3 pytests.py nosuch other
+1|nosuch has no Python tests|python3 pytests.py nosuch
+1|hullbreach/nosuch has no Python tests|python3 pytests.py hullbreach/nosuch
+1|0 of 2 suites passed|python3 pytests.py nosuch other
 EOF
 )
 

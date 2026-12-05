@@ -108,7 +108,8 @@ docker compose run --rm node sh -c "printenv"
 
 pytests() {
 
-    ## Runs pytests.py (packages/*/tests/py/unit/test_*.py) in the aljazmc images:
+    ## Runs pytests.py (packages/*/tests/py/unit and the asset scripts' tests,
+    ## packages/*/assets-scripts/*/tests/py) in the aljazmc images:
     ## ./project.sh pytests [image...], the two below without images. Blender's
     ## run inside Blender, so the tests that need bpy run there too.
     local images=("$@") image failed=()
