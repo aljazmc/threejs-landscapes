@@ -22,7 +22,7 @@ def load_project(target):
     (without extension) inside the package-level target directory.
 
     A project fluidsynth-scripts/<theme>-<name>/ must provide <name>.py with a
-    <name>() function, e.g. fluidsynth-scripts/gothic-revolver/revolver.py:revolver().
+    <name>() function, e.g. fluidsynth-scripts/shooter-laser/laser.py:laser().
     """
     if len(sys.argv) < 2:
         sys.exit("usage: python3 shooter-scripts/fluidsynth/export.py <project> [ogg] [wav]")

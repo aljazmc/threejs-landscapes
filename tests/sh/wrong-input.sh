@@ -25,21 +25,14 @@ TABLE=$(cat << 'EOF'
 1|usage: ./project.sh clean|./project.sh
 1|usage: ./project.sh clean|./project.sh nosuch
 1|usage: ./project.sh clean|./project.sh ls -la
-1|playwright is not installed|cd "$WORK" && ./project.sh e2e --project=ptuj
-1|usage: ./project.sh graphics | audio|packages/bloodmoon/project.sh
-1|usage: ./project.sh graphics | audio|packages/bloodmoon/project.sh render
-1|bloodmoon has no pillow-scripts/font.py|packages/bloodmoon/project.sh font x.fnt
+1|playwright is not installed|cd "$WORK" && ./project.sh e2e --project=hullbreach
+1|starter has no pillow-scripts/font.py|cd packages/starter && THEME=x MAP=y ../../shooter-scripts/project.sh font x.fnt
 1|usage: ./project.sh graphics | audio | font <font.fnt>|packages/hullbreach/project.sh
 1|usage: ./project.sh font <font.fnt|packages/hullbreach/project.sh font
 1|usage: ./project.sh font <font.fnt|packages/hullbreach/project.sh font missing.fnt
 1|THEME and MAP are not set|env -u THEME -u MAP shooter-scripts/project.sh graphics
-1|blender is required|$BARE packages/moonshadow/project.sh graphics
-1|python3 is required|$BARE packages/moonshadow/project.sh audio
-1|You should use:|packages/ptuj/inkscape-scripts/project.sh
-1|You should use:|packages/ptuj/inkscape-scripts/project.sh nosuch
-1|python3 is required but was not found|$BARE packages/ptuj/inkscape-scripts/project.sh fetch
-1|python3 is required but was not found|$BARE packages/ptuj/inkscape-scripts/project.sh terrain
-1|python3 is required but was not found|$BARE packages/ptuj/inkscape-scripts/project.sh preview
+1|blender is required|$BARE packages/hullbreach/project.sh graphics
+1|python3 is required|$BARE packages/hullbreach/project.sh audio
 1|nosuch has no tests/py/unit|python3 pytests.py nosuch
 1|0 of 2 packages passed|python3 pytests.py nosuch other
 EOF

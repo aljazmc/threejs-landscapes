@@ -73,7 +73,7 @@ e2e() {
 
     ## Runs the Playwright tests (packages/*/tests/ts/e2e/*.e2e.ts) in
     ## aljazmc/chromium-debian, with its Chromium and Node:
-    ## ./project.sh e2e [playwright test arguments...], e.g. --project=ptuj,
+    ## ./project.sh e2e [playwright test arguments...], e.g. --project=hullbreach,
     ## or the load and frame times with
     ## PERFORMANCE=1 ./project.sh e2e --project=performance --workers=1
     if [[ ! -f node_modules/playwright/package.json ]]; then
@@ -109,11 +109,10 @@ docker compose run --rm node sh -c "printenv"
 pytests() {
 
     ## Runs pytests.py (packages/*/tests/py/unit/test_*.py) in the aljazmc images:
-    ## ./project.sh pytests [image...], the three below without images. Blender's
+    ## ./project.sh pytests [image...], the two below without images. Blender's
     ## run inside Blender, so the tests that need bpy run there too.
     local images=("$@") image failed=()
-    [[ ${#images[@]} -eq 0 ]] && images=(blender-debian inkscape-debian \
-        fluidsynth-debian)
+    [[ ${#images[@]} -eq 0 ]] && images=(blender-debian fluidsynth-debian)
 
     for image in "${images[@]}"; do
         echo "### aljazmc/$image"
@@ -146,7 +145,7 @@ start() {
 
     node
 
-    docker compose run --rm node yarn sp:ptuj
+    docker compose run --rm node yarn sp:hullbreach
 
 }
 

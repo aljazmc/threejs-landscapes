@@ -12,20 +12,13 @@ export type Package = keyof typeof PACKAGES;
 /** What shows that a package has drawn its first frame. */
 export const READY: Record<Package, string> = {
     // the menu on the HUD, once the resources are loaded
-    bloodmoon: "hud",
     hullbreach: "hud",
-    moonshadow: "hud",
-    // the labels, once both JSON files are loaded and the scene is set up
-    ptuj: "#root .labels .label",
     starter: "#root canvas",
 };
 
 /** The canvas that WebGL draws the scene of a package on. */
 export const SCENE: Record<Package, string> = {
-    bloodmoon: "#root > .stage > canvas:not(.hud)",
     hullbreach: "#root > .stage > canvas:not(.hud)",
-    moonshadow: "#root > .stage > canvas:not(.hud)",
-    ptuj: "#root .stage canvas",
     starter: "#root canvas",
 };
 

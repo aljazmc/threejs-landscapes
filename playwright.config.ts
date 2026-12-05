@@ -2,11 +2,8 @@ import { defineConfig, devices } from "playwright/test";
 
 /** The packages with e2e tests and the ports their dev servers listen on. */
 export const PACKAGES = {
-    bloodmoon: 8101,
-    hullbreach: 8102,
-    moonshadow: 8103,
-    ptuj: 8104,
-    starter: 8105,
+    hullbreach: 8101,
+    starter: 8102,
 };
 
 /**

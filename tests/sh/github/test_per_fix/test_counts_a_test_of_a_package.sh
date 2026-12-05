@@ -8,8 +8,8 @@
 source "$(dirname "$0")/../../helpers/history.sh"
 history
 
-commit 2026-12-05 "fix(ptuj): keep the labels" packages/ptuj/src/x.ts packages/ptuj/tests/ts/e2e/labels.e2e.ts
-commit 2026-12-06 "fix: spin the icons" packages/ptuj/src/icons.ts packages/ptuj/src/icons.test.ts
+commit 2026-12-05 "fix(hullbreach): keep the labels" packages/hullbreach/src/x.ts packages/hullbreach/tests/ts/e2e/labels.e2e.ts
+commit 2026-12-06 "fix: spin the icons" packages/hullbreach/src/icons.ts packages/hullbreach/src/icons.test.ts
 
 output=$(SINCE=2026-12-04 "$WORK/.github/test_per_fix.sh" 2>&1) && fail "it passed: $output"
 [[ "$output" == *"fix: spin the icons: no test changed"* ]] || fail "the untested fix is not named: $output"

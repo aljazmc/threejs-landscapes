@@ -2,9 +2,9 @@
 
 ## Regenerates the files of a shooter's src/res on the host. Each shooter's
 ## own project.sh runs it from its package directory with:
-##   THEME    the prefix of its projects and files (gothic, elven, shooter)
+##   THEME    the prefix of its projects and files (hullbreach: shooter)
 ##   MAP      the module of its blender-scripts with the level's layout()
-##   EFFECTS  the formats of its sound effects (default wav; bloodmoon: ogg wav)
+##   EFFECTS  the formats of its sound effects (default wav)
 ## and the command: graphics | audio | font <font.fnt>
 
 SHARED=$(dirname "$(readlink -f "$0")")

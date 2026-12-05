@@ -45,8 +45,5 @@ updates:
           - dependency-name: "esbuild"
           - dependency-name: "unrs-resolver"
           # the workspace packages are versioned by monorepo
-          - dependency-name: "@aljazmc/bloodmoon"
           - dependency-name: "@aljazmc/hullbreach"
-          - dependency-name: "@aljazmc/moonshadow"
-          - dependency-name: "@aljazmc/ptuj"
           - dependency-name: "@aljazmc/starter"
