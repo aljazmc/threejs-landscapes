@@ -26,11 +26,9 @@ TABLE=$(cat << 'EOF'
 1|usage: ./project.sh clean|./project.sh nosuch
 1|usage: ./project.sh clean|./project.sh ls -la
 1|playwright is not installed|cd "$WORK" && ./project.sh e2e --project=hullbreach
-1|starter has no pillow-scripts/font.py|cd packages/starter && THEME=x MAP=y ../../shooter-scripts/project.sh font x.fnt
 1|usage: ./project.sh graphics | audio | font <font.fnt>|packages/hullbreach/project.sh
 1|usage: ./project.sh font <font.fnt|packages/hullbreach/project.sh font
 1|usage: ./project.sh font <font.fnt|packages/hullbreach/project.sh font missing.fnt
-1|THEME and MAP are not set|env -u THEME -u MAP shooter-scripts/project.sh graphics
 1|blender is required|$BARE packages/hullbreach/project.sh graphics
 1|python3 is required|$BARE packages/hullbreach/project.sh audio
 1|nosuch has no tests/py/unit|python3 pytests.py nosuch

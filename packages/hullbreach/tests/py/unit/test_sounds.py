@@ -16,7 +16,6 @@ except ImportError:
     numpy = None
 
 PACKAGE = Path(__file__).resolve().parents[3]
-ROOT = PACKAGE.parents[1]
 SCRIPTS = PACKAGE / "fluidsynth-scripts"
 PROJECTS = sorted(p.name for p in SCRIPTS.iterdir()
                   if p.is_dir() and p.name.startswith("shooter-"))
@@ -26,7 +25,7 @@ PROJECTS = sorted(p.name for p in SCRIPTS.iterdir()
 class SoundsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sys.path[:0] = [str(SCRIPTS), str(ROOT / "shooter-scripts/fluidsynth")]
+        sys.path[:0] = [str(SCRIPTS), str(PACKAGE / "assets-scripts/fluidsynth")]
         cls.song = importlib.import_module("song")
         cls.sound = importlib.import_module("sound")
 

@@ -1,20 +1,19 @@
 """Finds the package whose assets are built and the project to build.
 
-shooter-scripts/project.sh runs the export scripts from the package
-directory, so the working directory is the package (or SHOOTER_PACKAGE
-when set). The package's blender-scripts/ comes first on the module path:
-its theme modules (shooter.py, aliens.py, shipmap.py, ...) are found
-there, so the shared scripts import the package's own shooter.py.
+The package is two directories up from assets-scripts/blender/. Its
+blender-scripts/ comes first on the module path: the theme modules
+(shooter.py, aliens.py, shipmap.py, ...) and the projects are found there.
 """
 
 import importlib
 import os
 import sys
 
-root_dir = os.path.abspath(os.environ.get("SHOOTER_PACKAGE", os.getcwd()))
+root_dir = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
 scripts_dir = os.path.join(root_dir, "blender-scripts")
 if not os.path.isdir(scripts_dir):
-    sys.exit(f"no blender-scripts in {root_dir}: run it from a package")
+    sys.exit(f"no blender-scripts in {root_dir}")
 sys.path.insert(0, scripts_dir)
 
 

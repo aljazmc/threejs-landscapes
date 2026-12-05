@@ -4,8 +4,8 @@ target-version = "py311"
 # where the scripts' own modules are found: they put these directories on
 # sys.path themselves, so their imports sort as first party
 src = [
-    "shooter-scripts/blender",
-    "shooter-scripts/fluidsynth",
+    "packages/hullbreach/assets-scripts/blender",
+    "packages/hullbreach/assets-scripts/fluidsynth",
     "packages/hullbreach/blender-scripts",
     "packages/hullbreach/fluidsynth-scripts",
     "packages/hullbreach/pillow-scripts",

@@ -106,26 +106,21 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w --entrypoint ruff alja
 
 `.github/test_per_fix.sh`, run by the `fixes` job of CI, checks that every `fix:` commit since 4 December 2026 changes a file in a `tests/` folder, the root's or a package's: the test that fails without the fix. Dependabot's `fix(deps):` updates are left out. Its own tests are in `tests/sh/github/test_per_fix/`, one a file, each in a throwaway git repository (`tests/sh/helpers/history.sh`), and CI runs every `tests/sh/**/test_*.sh`.
 
-Keep `# isort: split` in `shooter-scripts/blender/exportglb.py`: `common` has to be imported before `shooter`, because it puts the package's own modules first on the path.
+Keep `# isort: split` in `packages/hullbreach/assets-scripts/blender/exportglb.py`: `common` has to be imported before `shooter`, because it puts the package's own modules first on the path.
 
 ### Generated files
 
-Generated files are committed. Rebuild them on the host (not in Docker) with each package's scripts, and edit the scripts, never their output. hullbreach's `./project.sh` only sets the package's theme and runs [`shooter-scripts/project.sh`](shooter-scripts/project.sh), with the Blender and FluidSynth export code in `shooter-scripts/blender/` and `shooter-scripts/fluidsynth/`. A package's `blender-scripts/` and `fluidsynth-scripts/` hold only its theme, its level layout, its creatures and one project directory per asset.
+Generated files are committed. Rebuild them on the host (not in Docker) with each package's scripts, and edit the scripts, never their output. A package keeps all of its asset scripts itself, so changing the assets of one never touches another. hullbreach's [`./project.sh`](packages/hullbreach/project.sh) runs the Blender and FluidSynth export code in its `assets-scripts/blender/` and `assets-scripts/fluidsynth/` on the projects in its `blender-scripts/` and `fluidsynth-scripts/`, which hold its theme, its level layout, its creatures and one project directory per asset.
 
-| Package    | Command                        | Needs                                 | Makes                                                                                                                            |
-| ---------- | ------------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| hullbreach | `./project.sh graphics`        | Blender                               | `src/res`: the map from the package's layout module, the textures and GLB models from `blender-scripts/<theme>-<name>/<name>.py` |
-| hullbreach | `./project.sh audio`           | Python with numpy, FluidSynth, ffmpeg | `src/res`: the sound effects and music from `fluidsynth-scripts/<theme>-<name>/` (OGG, and WAV or MP3 for Safari)                |
-| hullbreach | `./project.sh font <font.fnt>` | Python with Pillow                    | `src/res/shooter-font.*` from `pillow-scripts/font.py`: Pixel Operator with č, š, ž, ą, ł…                                       |
+| Package    | Command                        | Needs                                 | Makes                                                                                                                             |
+| ---------- | ------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| hullbreach | `./project.sh graphics`        | Blender                               | `src/res`: the map from the package's layout module, the textures and GLB models from `blender-scripts/<theme>-<name>/<name>.py`  |
+| hullbreach | `./project.sh audio`           | Python with numpy, FluidSynth, ffmpeg | `src/res`: the sound effects and music from `fluidsynth-scripts/<theme>-<name>/` (WAV effects; OGG and MP3 music, MP3 for Safari) |
+| hullbreach | `./project.sh font <font.fnt>` | Python with Pillow                    | `src/res/shooter-font.*` from `pillow-scripts/font.py`: Pixel Operator with č, š, ž, ą, ł…                                        |
 
 ### Layout
 
 ```
-shooter-scripts/           asset export scripts of the shooter
-├── project.sh            graphics | audio | font, run by hullbreach's ./project.sh
-├── blender/              common.py, export*.py, saveblend.py
-└── fluidsynth/           common.py, export.py, song.py, sound.py
-
 packages/<package>/
 ├── src/index.html        development page
 ├── src/prod/index.html   production page with the esm.sh import map
@@ -136,6 +131,13 @@ packages/<package>/
 ├── tests/py/unit/        Python tests of the package's scripts, run by pytests.py
 ├── README.md             for players and users, published with the app
 └── LICENSE             (hullbreach; starter uses the root one)
+
+packages/hullbreach/
+├── project.sh            graphics | audio | font <font.fnt>: rebuilds src/res
+├── assets-scripts/       blender/ (common.py, export*.py, saveblend.py), fluidsynth/ (common.py, export.py, song.py, sound.py)
+├── blender-scripts/      shooter.py, aliens.py, shipmap.py and one shooter-<name>/ per model or texture
+├── fluidsynth-scripts/   one shooter-<name>/ per sound effect or piece of music
+└── pillow-scripts/       font.py
 ```
 
 [`CLAUDE.md`](CLAUDE.md) describes every package's modules in detail.
@@ -163,7 +165,6 @@ A publish can also be started by hand from the Actions tab, with a version (empt
 | `./project.sh e2e` says `playwright is not installed`                                                                                  | The dependencies are not installed yet, and the version of the Playwright image is read from `node_modules`                               | `./project.sh start` first                                                                      |
 | A production build (`sp:<package>`, the previews) shows a blank page or errors about three or React, while the development build works | The esm.sh versions in `src/prod/index.html` no longer match the root `resolutions`, often after updating a dependency                    | Change both together; starter's `html.test.ts` (`yarn test`) shows which one differs            |
 | `blender is required. Exiting...`, or the same for `fluidsynth`, `ffmpeg` or `python3 with numpy`                                      | The asset scripts run on the host, not in the Node container                                                                              | Install the tool on the host, or run in the `aljazmc/blender-*` and `fluidsynth-*` images       |
-| `THEME and MAP are not set`                                                                                                            | `shooter-scripts/project.sh` was run directly                                                                                             | Run the package's own `./project.sh graphics` or `audio`, which sets them                       |
 | The game takes about a second a frame in `yarn perf` or in CI                                                                          | Chromium draws WebGL with SwiftShader on the CPU there, and the menus use the high quality                                                | Nothing; compare with earlier runs, the budgets only catch a page that stops loading or drawing |
 | A Playwright test fails with `Cannot use 'import.meta' outside a module`                                                               | Playwright loads the tests as CommonJS, as the root `package.json` sets no `"type": "module"`                                             | Use `process.cwd()` (the root) instead of `import.meta.dirname`                                 |
 

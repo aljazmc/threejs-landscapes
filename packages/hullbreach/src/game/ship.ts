@@ -57,7 +57,7 @@ interface Blocker {
 
 /**
  * The spaceship of res/shooter-map.txt (written by
- * shooter-scripts/blender/exportmap.py): walls, floors and ceilings built
+ * assets-scripts/blender/exportmap.py): walls, floors and ceilings built
  * from the textures of res/shooter-tiles.png, the props (models) and the
  * lights.
  * Cell (x, y) is the 1x1 m square from world (x, y) to (x + 1, y + 1), Z up,

@@ -13,7 +13,7 @@ from sound import write_wav
 # sound.RATE) or a Song, which FluidSynth renders to
 # src/res/<theme>-<name>.ogg (project.sh adds the music's .mp3 for Safari,
 # which decodes no Ogg Vorbis). Samples are written in the formats named
-# after the project (by project.sh from the package's EFFECTS), WAV when
+# after the project (by project.sh: wav), WAV when
 # none are named.
 result, output = load_project("src/res")
 formats = sys.argv[2:] or ["wav"]
