@@ -20,82 +20,31 @@ import {
     LIGHT,
     motion,
 } from "./motion";
+import {
+    AMBUSH_SPOT,
+    AMBUSH_TIME,
+    ATTACK_INTERVAL,
+    alienSpeed,
+    blowDamage,
+    HEAVY_BLOW,
+    PACK_SPOT,
+    PACK_TIME,
+    POST_REACH,
+    type Role,
+    SIZE_SPEED,
+    type Size,
+    SPECIES,
+    sizeOf,
+} from "./rules";
 import type { Ship } from "./ship";
 
-export const SPECIES = [
-    "stalker",
-    "brute",
-    "crawler",
-    "mantis",
-    "arachnid",
-    "raptor",
-    "squid",
-    "scorpion",
-    "ghoul",
-    "cyclops",
-];
-/** The starting health of one the size of the player (see startHealth). */
-const HEALTH = 300;
-/** The damage of the commando's laser (LASER_DAMAGE in game.ts). */
-const PLAYER_DAMAGE = 30;
-/**
- * How big an alien is next to the commando: a small one strikes for a
- * quarter of the laser's damage and moves twice as fast as the commando, one
- * of the commando's size strikes as hard as the laser and moves as fast, and
- * a big one strikes twice as hard at half the pace.
- */
-export type Size = "small" | "player" | "big";
-const SIZE_DAMAGE: Record<Size, number> = { small: 0.25, player: 1, big: 2 };
-const SIZE_SPEED: Record<Size, number> = { small: 2, player: 1, big: 0.5 };
-/** A small one starts with half the health, a big one with double. */
-const SIZE_HEALTH: Record<Size, number> = { small: 0.5, player: 1, big: 2 };
-/** The size of each species, measured against the commando's 1.8 m. */
-const SIZES: Record<string, Size> = {
-    // small
-    crawler: "small",
-    raptor: "small",
-    // about the size of the player
-    stalker: "player",
-    squid: "player",
-    ghoul: "player",
-    arachnid: "player",
-    cyclops: "player",
-    // big
-    brute: "big",
-    mantis: "big",
-    scorpion: "big",
-};
-
-/** The health a species starts with, by its size. */
-export function startHealth(species: number): number {
-    const size = SIZES[SPECIES[species]!] ?? "player";
-    return HEALTH * SIZE_HEALTH[size];
-}
 /** For walking: fits through the cabin doors. */
 export const RADIUS = 0.35;
-/** Seconds after a blow before the next. */
-const ATTACK_INTERVAL = 1.2;
 /** The heavy blow lunges in from this much beyond its reach (m), this fast (m/s). */
 const LUNGE = 0.8;
 const LUNGE_SPEED = 4;
 const DEATH_TIME = 1.1;
 const TURN_SPEED = 8;
-/** Lying in wait, it springs out when the commando comes this near in sight. */
-const AMBUSH_SPOT = 5;
-/** Gathering, the pack charges when the commando comes this near in sight. */
-const PACK_SPOT = 7;
-/** Steps an ambusher or a pack member may go to its post, across the ship. */
-export const POST_REACH = 100;
-/** Seconds (counted from the alert, the way there included) before an ambusher or a pack attacks anyway. */
-const AMBUSH_TIME = 30;
-const PACK_TIME = 20;
-
-/**
- * What a hostile alien does: attack at once, lie in wait in a cover the
- * commando can't see, or gather with its pack at a hidden spot and charge
- * together.
- */
-export type Role = "charge" | "ambush" | "pack";
 
 export interface AlienData {
     species: number;
@@ -282,17 +231,17 @@ export class Alien {
     }
 
     get size(): Size {
-        return SIZES[SPECIES[this.species]!] ?? "player";
+        return sizeOf(this.species);
     }
 
     /** The damage of its strike, by its size. */
     get damage(): number {
-        return Math.round(PLAYER_DAMAGE * SIZE_DAMAGE[this.size]);
+        return blowDamage(this.size);
     }
 
     /** Its pace (m/s) next to the commando's, by its size. */
     speed(game: Game): number {
-        return game.speed * SIZE_SPEED[this.size];
+        return alienSpeed(this.size, game.speed);
     }
 
     /** Whether the ray from o along d (a unit vector) goes through its head. */
@@ -397,7 +346,9 @@ export class Alien {
                 this.struck = true;
                 if (this.heavy) Audio.playAt("claw", dist);
                 if (dist <= reach + (this.heavy ? 0.6 : 0.3))
-                    game.hurtPlayer(this.damage * (this.heavy ? 2 : 1));
+                    game.hurtPlayer(
+                        this.damage * (this.heavy ? HEAVY_BLOW : 1),
+                    );
             }
             if (u >= 1) this.attackTime = -1;
             return;

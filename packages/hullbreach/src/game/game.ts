@@ -1,13 +1,6 @@
 import * as THREE from "three";
 import { fromThree, joint, jointRotation, toThree, vecToThree } from "../space";
-import {
-    RADIUS as ALIEN_RADIUS,
-    Alien,
-    type AlienData,
-    POST_REACH,
-    SPECIES,
-    startHealth,
-} from "./alien";
+import { RADIUS as ALIEN_RADIUS, Alien, type AlienData } from "./alien";
 import { Audio } from "./audio";
 import { Flare, Fx } from "./fx";
 import * as Gfx from "./gfx";
@@ -15,6 +8,21 @@ import { MOUSE_LEFT } from "./input";
 import { Lang } from "./lang";
 import type { Main } from "./main";
 import * as Res from "./res";
+import {
+    blastDamage,
+    GRENADE_INTERVAL,
+    grenadeDamage,
+    LASER_INTERVAL,
+    LASER_RANGE,
+    laserDamage,
+    PLAYER_HEALTH,
+    PLAYER_HEIGHT,
+    POST_REACH,
+    plan,
+    SPECIES,
+    SPEED,
+    startHealth,
+} from "./rules";
 import { Screen } from "./screen";
 import type { Ship } from "./ship";
 import * as Ui from "./ui";
@@ -42,25 +50,11 @@ interface Grenade {
     age: number;
 }
 
-export const PLAYER_HEALTH = 500;
-export const SPEED = 4;
+// the health, the weapons and the aliens' plans are in rules.ts
 export const PLAYER_RADIUS = 0.3;
-export const PLAYER_HEIGHT = 1.8;
 const EYE = 1.65;
-export const LASER_DAMAGE = 30;
-/** A shot or a grenade in the head does this many times the damage. */
-const HEADSHOT = 3;
-/** On the alert, this many of the nearest aliens (besides the small ones) rush the commando. */
-const RUSHERS = 2;
-/** Aliens this near each other (m) gather in a pack. */
-const PACK_AREA = 10;
 /** Seconds the HEADSHOT text shows. */
 const HEADSHOT_TIME = 0.9;
-const LASER_INTERVAL = 0.5;
-const LASER_RANGE = 80;
-const GRENADE_DAMAGE = 500;
-const GRENADE_INTERVAL = 3;
-const BLAST_RADIUS = 5 * PLAYER_HEIGHT;
 const GRENADE_SPEED = 24;
 const GRENADE_GRAVITY = 5;
 /** The explosion's loudness right beside the commando (1: as recorded). */
@@ -399,31 +393,16 @@ export class Game extends Screen {
         const taken = new Set<number>();
         const cover = (a: Alien) =>
             ship.cover(a.x, a.y, this.playerX, this.playerY, taken, POST_REACH);
-        const gatherers: Alien[] = [];
-        let rushers = 0;
-        for (const a of calm) {
-            if (a.size === "small" || rushers < RUSHERS) {
-                if (a.size !== "small") rushers++;
-                a.alert("charge", -1, ship);
-            } else if (a.size === "big") a.alert("ambush", cover(a), ship);
-            else gatherers.push(a);
-        }
-        while (gatherers.length > 0) {
-            const leader = gatherers.shift()!;
-            const near = gatherers
-                .filter(
-                    (a) =>
-                        Math.hypot(a.x - leader.x, a.y - leader.y) < PACK_AREA,
-                )
-                .slice(0, 2);
-            if (near.length === 0) {
-                leader.alert("ambush", cover(leader), ship);
-                continue;
+        for (const { role, aliens } of plan(calm)) {
+            const first = aliens[0]!;
+            if (role === "charge") first.alert("charge", -1, ship);
+            else if (role === "ambush")
+                first.alert("ambush", cover(first), ship);
+            else {
+                const id = ++this.packs;
+                const meet = cover(first);
+                for (const a of aliens) a.alert("pack", meet, ship, id);
             }
-            for (const a of near) gatherers.splice(gatherers.indexOf(a), 1);
-            const id = ++this.packs;
-            const meet = cover(leader);
-            for (const a of [leader, ...near]) a.alert("pack", meet, ship, id);
         }
     }
 
@@ -627,7 +606,7 @@ export class Game extends Screen {
         if (hit.alien) {
             const headshot = hit.alien.headOnRay(o, d);
             if (headshot) this.headshot();
-            this.hurtAlien(hit.alien, LASER_DAMAGE * (headshot ? HEADSHOT : 1));
+            this.hurtAlien(hit.alien, laserDamage(headshot));
             this.fx.splash(p.x, p.y, p.z, 5);
             this.hitTime = 0.15;
         }
@@ -719,7 +698,7 @@ export class Game extends Screen {
             if (a.dead) continue;
             let damage = 0;
             if (a === target) {
-                damage = GRENADE_DAMAGE * (headshot ? HEADSHOT : 1);
+                damage = grenadeDamage(headshot);
                 if (headshot) this.headshot();
             } else {
                 const horizontal = Math.max(
@@ -732,8 +711,7 @@ export class Game extends Screen {
                 const d = Math.sqrt(
                     horizontal * horizontal + vertical * vertical,
                 );
-                if (d < BLAST_RADIUS)
-                    damage = GRENADE_DAMAGE * (1 - d / BLAST_RADIUS);
+                damage = blastDamage(d);
             }
             if (damage > 0) {
                 this.hurtAlien(a, damage);

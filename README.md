@@ -53,7 +53,7 @@ docker compose run --rm node yarn <script>
 | `b:<package>`, `b:all`   | development build into `packages/<package>/dist/`                                                                                                                                    |
 | `bp:<package>`, `bp:all` | production build into `packages/<package>/dist/`                                                                                                                                     |
 | `ct:<package>`, `ct:all` | type check                                                                                                                                                                           |
-| `test`                   | the TypeScript unit tests in `packages/*/tests/ts/unit/*.test.ts`, run in Node                                                                                                       |
+| `test`                   | the TypeScript unit tests in `packages/*/tests/ts/unit/**/*.test.ts`, run in Node                                                                                                    |
 | `e2e`                    | the end-to-end tests in `packages/*/tests/ts/e2e/**/*.e2e.ts`, run with [Playwright](https://playwright.dev/) in Chromium against the development servers (`./project.sh e2e`)       |
 | `perf`                   | the load and frame times of every package in Chromium, one at a time (`tests/e2e/performance.e2e.ts`), into `.cache/performance/`, and the checks in `tests/e2e/performance/`        |
 | `lint`, `lint:w`         | lint and format check ([lintero](https://www.npmjs.com/package/@aljazmc/lintero) and [formatero](https://www.npmjs.com/package/@aljazmc/formatero)), and the same with fixes written |
@@ -78,7 +78,9 @@ Each package's `tsconfig.json` extends the root one and keeps `"emitDeclarationO
 
 ### Python tests
 
-Every package has its TypeScript unit tests in `tests/ts/unit/` and its end-to-end tests in `tests/ts/e2e/`. Its Python tests are in suites: the package's own in `tests/py/unit/test_*.py`, and each tool folder of its asset scripts has its own, in `assets-scripts/<tool>/tests/py/` beside the tool's `scripts/`. There the helpers lie in `tests/py/` and the tests, one test a file, named for what they check, in `tests/py/tests/` and its subfolders (`common/`, `map/`, `sound/`…). The Python tests use `unittest` from the standard library and run on the host, not in the Node container:
+Every test file holds one test, named for what it checks; related ones share a folder, and their common setup a helper beside them that is not named like a test.
+
+Every package has its TypeScript unit tests in `tests/ts/unit/` and its end-to-end tests in `tests/ts/e2e/`. hullbreach's game rules, in the DOM-free `src/game/rules.ts`, have their tests in `tests/ts/unit/rules/`: the balance of the fight as claims about the numbers (no blow takes a quarter of the commando's health; the laser alone beats small and commando-sized aliens, a big one up close needs the grenade; headshots kill in at most half the shots; the commando outruns big aliens, not small ones; the blast fades to nothing at its radius…), and in `rules/plan/` how the alerted aliens split into rushers, ambushers and packs. A balance change that breaks one of them changes the design: change the test with it. Its Python tests are in suites: the package's own in `tests/py/unit/test_*.py`, and each tool folder of its asset scripts has its own, in `assets-scripts/<tool>/tests/py/` beside the tool's `scripts/`. There the helpers lie in `tests/py/` and the tests, one test a file, named for what they check, in `tests/py/tests/` and its subfolders (`common/`, `map/`, `sound/`…). The Python tests use `unittest` from the standard library and run on the host, not in the Node container:
 
 ```sh
 python3 pytests.py [package | package/tool ...]                                       # skips the tests that need Blender

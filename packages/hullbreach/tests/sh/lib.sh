@@ -9,7 +9,7 @@
 # when their arguments contain $FAIL_ON. python3 answers project.sh's
 # "import <module>" without a log line, failing for the modules in $MISSING.
 #
-# Source it from a test: . "$(dirname "$0")/lib.sh"
+# Source it from a test in a folder beside it: . "$(dirname "$0")/../lib.sh"
 
 PACKAGE=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 failures=0

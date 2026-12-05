@@ -26,7 +26,7 @@ docker compose run --rm node yarn sp:starter   # production build, served
 4. Keep the versions in the import map of `src/prod/index.html` equal to the root `resolutions`.
 5. To publish it, copy one of `.github/workflows/publish-*.yml` to `publish-<name>.yml`, and create the `aljazmc/<name>-preview` repository with GitHub Pages.
 6. Add a `README.md` for players (the publish workflow copies it into the preview repository) and a `LICENSE`.
-7. Keep the tests apart: TypeScript unit tests in `tests/ts/unit/*.test.ts`, end-to-end tests in `tests/ts/e2e/*.e2e.ts`, Python in `tests/py/unit/test_*.py`. The copied `tests/py/unit/test_package.py` checks steps 1 to 3: run `python3 pytests.py <name>` from the root.
+7. Keep the tests apart: TypeScript unit tests in `tests/ts/unit/*.test.ts`, end-to-end tests in `tests/ts/e2e/*.e2e.ts`, Python in `tests/py/unit/test_*.py`. Every test file holds one test. The copied `tests/py/unit/test_package_*.py` check steps 1 to 3 and 7: run `python3 pytests.py <name>` from the root.
 
 ## License
 
