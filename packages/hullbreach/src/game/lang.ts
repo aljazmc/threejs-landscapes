@@ -48,12 +48,16 @@ const TEXTS: Record<string, [string, string, string]> = {
         "Pauza. Graj wznawia misję.",
         "Premor. Igraj nadaljuje misijo.",
     ],
-    "WASD / arrows: move   Mouse: aim   Space / left click: fire   1: laser gun   2: grenade launcher   Esc: menu":
+    "WASD / arrows: move   Mouse: aim   Space / left click: fire   1: {0}   2: {1}   Esc: menu":
         [
-            "WASD / Pfeiltasten: bewegen   Maus: zielen   Leertaste / Linksklick: feuern   1: Laserwaffe   2: Granatwerfer   Esc: Menü",
-            "WASD / strzałki: ruch   Mysz: celowanie   Spacja / lewy przycisk: strzał   1: działko laserowe   2: granatnik   Esc: menu",
-            "WASD / puščice: premik   Miška: merjenje   Preslednica / levi klik: strel   1: laserska puška   2: metalec granat   Esc: meni",
+            "WASD / Pfeiltasten: bewegen   Maus: zielen   Leertaste / Linksklick: feuern   1: {0}   2: {1}   Esc: Menü",
+            "WASD / strzałki: ruch   Mysz: celowanie   Spacja / lewy przycisk: strzał   1: {0}   2: {1}   Esc: menu",
+            "WASD / puščice: premik   Miška: merjenje   Preslednica / levi klik: strel   1: {0}   2: {1}   Esc: meni",
         ],
+    // the weapons, by their names in commando.ts
+    "laser gun": ["Laserwaffe", "działko laserowe", "laserska puška"],
+    "grenade launcher": ["Granatwerfer", "granatnik", "metalec granat"],
+    "rail gun": ["Railgun", "działo szynowe", "tirna puška"],
     // touchscreens
     "Tap to choose": [
         "Zum Auswählen antippen",
@@ -81,6 +85,47 @@ const TEXTS: Record<string, [string, string, string]> = {
     ],
     "1 LASER": ["1 LASER", "1 LASER", "1 LASER"],
     "2 LAUNCHER": ["2 WERFER", "2 GRANATY", "2 GRANATE"],
+    "1 RAIL": ["1 RAILGUN", "1 SZYNOWE", "1 TIRNA"],
+    "LEVEL {0}/{1}": ["STUFE {0}/{1}", "POZIOM {0}/{1}", "STOPNJA {0}/{1}"],
+    "LEVEL {0} CLEARED": [
+        "STUFE {0} GESÄUBERT",
+        "POZIOM {0} OCZYSZCZONY",
+        "STOPNJA {0} OČIŠČENA",
+    ],
+    "A new wave of boarders is coming aboard, tougher than the last.": [
+        "Eine neue Welle von Enterern kommt an Bord, zäher als die letzte.",
+        "Na pokład wchodzi nowa fala abordażystów, twardsza od poprzedniej.",
+        "Na ladjo prihaja nov val zavojevalcev, trši od prejšnjega.",
+    ],
+    "Press Enter for the next level": [
+        "Enter drücken für die nächste Stufe",
+        "Naciśnij Enter, aby przejść do następnego poziomu",
+        "Pritisni Enter za naslednjo stopnjo",
+    ],
+    "Tap for the next level": [
+        "Für die nächste Stufe tippen",
+        "Dotknij, aby przejść do następnego poziomu",
+        "Tapni za naslednjo stopnjo",
+    ],
+    // the choice of the commando
+    "Choose your commando": [
+        "Wähle deinen Kommandosoldaten",
+        "Wybierz komandosa",
+        "Izberi komandosa",
+    ],
+    "Esc: back": ["Esc: zurück", "Esc: wstecz", "Esc: nazaj"],
+    "SPEED {0} M/S": ["TEMPO {0} M/S", "SZYBKOŚĆ {0} M/S", "HITROST {0} M/S"],
+    "DAMAGE {0}  EVERY {1} S": [
+        "SCHADEN {0}  ALLE {1} S",
+        "OBRAŻENIA {0}  CO {1} S",
+        "ŠKODA {0}  VSAKIH {1} S",
+    ],
+    "PIERCES EVERY ALIEN IN LINE": [
+        "DURCHSCHLÄGT JEDES ALIEN IN DER LINIE",
+        "PRZEBIJA KAŻDEGO OBCEGO NA LINII",
+        "PREBIJE VSE VESOLJCE V VRSTI",
+    ],
+    "BLAST {0} M": ["EXPLOSION {0} M", "WYBUCH {0} M", "EKSPLOZIJA {0} M"],
     "ENGINE ROOM": ["MASCHINENRAUM", "MASZYNOWNIA", "STROJNICA"],
     "PERSONNEL DECK": ["PERSONALDECK", "POKŁAD ZAŁOGI", "PALUBA OSEBJA"],
     "CREW CABIN": ["CREWKABINE", "KAJUTA ZAŁOGI", "KABINA POSADKE"],

@@ -4,8 +4,8 @@ import sys
 
 from shooter import Sheet, add_sun, add_world, front_camera, glow, setup_scene
 
-# Weapon icons of the HUD, 112x56 pixels each: the laser gun and the
-# grenade launcher (built by their own projects) seen from the side.
+# Weapon icons of the HUD, 112x56 pixels each: the laser gun, the grenade
+# launcher and the rail gun (built by their own projects) seen from the side.
 WIDTH = 112
 HEIGHT = 56
 PIXELS_PER_METER = 120
@@ -35,5 +35,6 @@ def icon(project, center):
 
 def icons():
     return Sheet(WIDTH, HEIGHT, [[icon("shooter-laser", -0.15),
-                                  icon("shooter-launcher", -0.05)]],
+                                  icon("shooter-launcher", -0.05),
+                                  icon("shooter-railgun", -0.15)]],
                  post=lambda canvas: glow(canvas, WIDTH, HEIGHT, radius=2, strength=0.8))

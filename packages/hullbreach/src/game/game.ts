@@ -2,20 +2,22 @@ import * as THREE from "three";
 import { fromThree, joint, jointRotation, toThree, vecToThree } from "../space";
 import { RADIUS as ALIEN_RADIUS, Alien, type AlienData } from "./alien";
 import { Audio } from "./audio";
+import {
+    type Commando,
+    commandoOf,
+    hitDamage,
+    type Weapon,
+    weaponBlast,
+} from "./commando";
 import { Flare, Fx } from "./fx";
 import * as Gfx from "./gfx";
 import { MOUSE_LEFT } from "./input";
 import { Lang } from "./lang";
+import { hasNext, LEVELS, type Level, levelOf } from "./level";
 import type { Main } from "./main";
 import * as Res from "./res";
 import {
-    blastDamage,
-    GRENADE_INTERVAL,
-    grenadeDamage,
-    LASER_INTERVAL,
     LASER_RANGE,
-    laserDamage,
-    PLAYER_HEALTH,
     PLAYER_HEIGHT,
     POST_REACH,
     plan,
@@ -37,6 +39,9 @@ export interface SaveData {
         weapon: number;
     };
     aliens: AlienData[];
+    /** The commando's id and the level's index; 0 in saves from before. */
+    commando?: number;
+    level?: number;
 }
 
 interface Grenade {
@@ -92,10 +97,16 @@ const drumTurnQ = new THREE.Quaternion();
  * laser gun (hits the first thing in line) or the grenade launcher
  * (explodes where the grenade hits; the alien hit takes the full damage,
  * the others around it less with the distance, up to 5 commando heights
- * away). Killing all aliens wins.
+ * away). Killing all aliens wins the level, and the last of the three
+ * levels the game. The commando chosen (commando.ts) brings other health,
+ * pace and weapons; the level (level.ts) tougher aliens.
  */
 export class Game extends Screen {
-    readonly speed = SPEED;
+    readonly commandoId: number;
+    readonly commando: Commando;
+    readonly levelIndex: number;
+    readonly level: Level;
+    readonly speed: number;
     readonly playerRadius = PLAYER_RADIUS;
 
     playerX = 0;
@@ -103,8 +114,8 @@ export class Game extends Screen {
     /** The commando looks along (cos yaw, sin yaw). */
     yaw = 0;
     pitch = 0;
-    health = PLAYER_HEALTH;
-    /** 0: laser gun, 1: grenade launcher. */
+    health: number;
+    /** 0: the beam (laser or rail gun), 1: the grenade launcher. */
     weapon = 0;
     readonly reload = [0, 0];
 
@@ -139,8 +150,14 @@ export class Game extends Screen {
     private overAt = 0;
     private victory = false;
 
-    constructor(main: Main, state?: SaveData) {
+    constructor(main: Main, state?: SaveData, commando = 0, level = 0) {
         super(main);
+        this.commandoId = state?.commando ?? commando;
+        this.commando = commandoOf(this.commandoId);
+        this.levelIndex = Math.min(state?.level ?? level, LEVELS.length - 1);
+        this.level = levelOf(this.levelIndex);
+        this.speed = this.commando.speed;
+        this.health = this.commando.health;
         this.ship = main.ship;
         main.scene.add(this.root);
         this.fx = new Fx(this.root, main.camera, main.lights);
@@ -159,7 +176,7 @@ export class Game extends Screen {
                     s.x,
                     s.y,
                     Math.random() * Math.PI * 2,
-                    startHealth(species),
+                    startHealth(species) * this.level.health,
                     this.root,
                 );
                 // if the start is in the way of a wall or prop, the nearest free cell
@@ -172,7 +189,7 @@ export class Game extends Screen {
             });
         } else this.setState(state);
 
-        this.guns = [Gfx.model("laser"), Gfx.model("launcher")];
+        this.guns = this.commando.weapons.map((w) => Gfx.model(w.model));
         for (const gun of this.guns) this.root.add(gun);
         this.drum = joint(this.guns[1]!, "Drum");
         if (this.drum) this.drumRest.copy(this.drum.quaternion);
@@ -225,7 +242,14 @@ export class Game extends Screen {
             const tapped =
                 input.touchMode &&
                 input.clicks.some((c) => c.startedAt > this.overAt);
-            if (input.isPressed("Enter") || input.isPressed("Escape") || tapped)
+            const next = this.victory && hasNext(this.levelIndex);
+            if (next && (input.isPressed("Enter") || tapped))
+                this.main.newGame(this.commandoId, this.levelIndex + 1);
+            else if (
+                input.isPressed("Enter") ||
+                input.isPressed("Escape") ||
+                tapped
+            )
                 this.main.showMenu();
             return;
         }
@@ -267,6 +291,16 @@ export class Game extends Screen {
         this.checkGoals();
     }
 
+    /** The aliens' pace (m/s) for one of the commando's size, at this level. */
+    get alienPace(): number {
+        return SPEED * this.level.pace;
+    }
+
+    /** The weapon in hand. */
+    get armed(): Weapon {
+        return this.commando.weapons[this.weapon]!;
+    }
+
     // --- the commando ---------------------------------------------------
 
     private movePlayer(dt: number): void {
@@ -296,8 +330,8 @@ export class Game extends Screen {
         // right of the view is (-sin yaw, cos yaw), as the camera sees it
         const c = Math.cos(this.yaw);
         const s = Math.sin(this.yaw);
-        const dx = ((c * forward - s * side) / len) * SPEED * pace * dt;
-        const dy = ((s * forward + c * side) / len) * SPEED * pace * dt;
+        const dx = ((c * forward - s * side) / len) * this.speed * pace * dt;
+        const dy = ((s * forward + c * side) / len) * this.speed * pace * dt;
         if (
             this.placeFree(this.playerX + dx, this.playerY, PLAYER_RADIUS, null)
         )
@@ -521,8 +555,8 @@ export class Game extends Screen {
             this.reload[this.weapon]! > 0
         )
             return;
-        if (this.weapon === 0) this.fireLaser();
-        else this.fireGrenade();
+        if (this.armed.kind === "beam") this.fireBeam(this.armed);
+        else this.fireGrenade(this.armed);
     }
 
     private select(w: number): void {
@@ -585,9 +619,13 @@ export class Game extends Screen {
         return { alien: hit, dist };
     }
 
-    private fireLaser(): void {
-        this.reload[0] = LASER_INTERVAL;
-        this.recoil = 0.05;
+    /**
+     * A beam: the first alien in the line of fire is hit, or every one up
+     * to the wall if it pierces.
+     */
+    private fireBeam(weapon: Weapon): void {
+        this.reload[this.weapon] = weapon.interval;
+        this.recoil = weapon.pierce ? 0.1 : 0.05;
         const o = this.eye();
         const d = this.forward();
         const wall = this.ship.raycast(
@@ -599,21 +637,44 @@ export class Game extends Screen {
             d.z,
             LASER_RANGE,
         );
-        const hit = this.alienOnRay(o, d, wall);
-        const p = o.clone().addScaledVector(d, hit.dist);
-        this.fx.beam(this.muzzle(), p, 0x30f0ff);
-        Audio.play("laser", 0.7);
-        if (hit.alien) {
+        const hits = weapon.pierce
+            ? this.aliensOnRay(o, d, wall)
+            : [this.alienOnRay(o, d, wall)];
+        const end = weapon.pierce ? wall : hits[0]!.dist;
+        this.fx.beam(
+            this.muzzle(),
+            o.clone().addScaledVector(d, end),
+            weapon.color,
+        );
+        Audio.play(weapon.sound, 0.7);
+        for (const hit of hits) {
+            if (!hit.alien) continue;
+            const p = o.clone().addScaledVector(d, hit.dist);
             const headshot = hit.alien.headOnRay(o, d);
             if (headshot) this.headshot();
-            this.hurtAlien(hit.alien, laserDamage(headshot));
+            this.hurtAlien(hit.alien, hitDamage(weapon, headshot));
             this.fx.splash(p.x, p.y, p.z, 5);
             this.hitTime = 0.15;
         }
     }
 
-    private fireGrenade(): void {
-        this.reload[1] = GRENADE_INTERVAL;
+    /** Every living alien along the ray within maxDist, nearest first. */
+    private aliensOnRay(
+        o: THREE.Vector3,
+        d: THREE.Vector3,
+        maxDist: number,
+    ): { alien: Alien; dist: number }[] {
+        const hits: { alien: Alien; dist: number }[] = [];
+        for (const alien of this.aliens) {
+            if (alien.dead) continue;
+            const dist = this.rayAlien(alien, o, d);
+            if (dist >= 0 && dist < maxDist) hits.push({ alien, dist });
+        }
+        return hits.sort((a, b) => a.dist - b.dist);
+    }
+
+    private fireGrenade(weapon: Weapon): void {
+        this.reload[this.weapon] = weapon.interval;
         this.recoil = 0.14;
         this.drumTurn = 1;
         this.shake = Math.max(this.shake, 0.08);
@@ -645,7 +706,7 @@ export class Game extends Screen {
         });
         this.fx.flare(Flare.LauncherFlash, m.x, m.y, m.z, 0.6, 0.1);
         this.fx.light(m.x, m.y, m.z, 0xff8040, 2, 0.12);
-        Audio.play("launch", 0.7);
+        Audio.play(weapon.sound, 0.7);
     }
 
     private updateGrenades(dt: number): void {
@@ -679,9 +740,9 @@ export class Game extends Screen {
     }
 
     /**
-     * The target (the alien hit, if any) takes the full damage, three times
-     * that in the head; every other alien within the blast radius the more,
-     * the nearer it is.
+     * The target (the alien hit, if any) takes the launcher's full damage,
+     * three times that in the head; every other alien within its blast
+     * radius the more, the nearer it is.
      */
     private explode(
         p: THREE.Vector3,
@@ -694,11 +755,12 @@ export class Game extends Screen {
             this.distanceTo(p.x, p.y) * 0.5,
             EXPLOSION_VOLUME,
         );
+        const launcher = this.commando.weapons[1];
         for (const a of this.aliens) {
             if (a.dead) continue;
             let damage = 0;
             if (a === target) {
-                damage = grenadeDamage(headshot);
+                damage = hitDamage(launcher, headshot);
                 if (headshot) this.headshot();
             } else {
                 const horizontal = Math.max(
@@ -711,7 +773,7 @@ export class Game extends Screen {
                 const d = Math.sqrt(
                     horizontal * horizontal + vertical * vertical,
                 );
-                damage = blastDamage(d);
+                damage = weaponBlast(launcher, d);
             }
             if (damage > 0) {
                 this.hurtAlien(a, damage);
@@ -859,7 +921,7 @@ export class Game extends Screen {
 
         // the pause button: two bars in a frame
         const p = PAUSE_BUTTON;
-        this.frame(ctx, p.x, p.y, p.w, p.h, 0x2af0ff, 0.8);
+        Ui.frame(ctx, p.x, p.y, p.w, p.h, 0x2af0ff, 0.8);
         Ui.fillRect(ctx, p.x + 18, p.y + 9, 5, 18, 0x9ff4ff);
         Ui.fillRect(ctx, p.x + 29, p.y + 9, 5, 18, 0x9ff4ff);
     }
@@ -876,34 +938,6 @@ export class Game extends Screen {
     private headshot(): void {
         Audio.play("headshot", 0.8);
         this.headshotTime = HEADSHOT_TIME;
-    }
-
-    /** Neon frame with cut corners. */
-    private frame(
-        ctx: CanvasRenderingContext2D,
-        x: number,
-        y: number,
-        w: number,
-        h: number,
-        color: number,
-        alpha = 1.0,
-    ): void {
-        const c = 8;
-        ctx.beginPath();
-        ctx.moveTo(x + c, y);
-        ctx.lineTo(x + w - c, y);
-        ctx.lineTo(x + w, y + c);
-        ctx.lineTo(x + w, y + h - c);
-        ctx.lineTo(x + w - c, y + h);
-        ctx.lineTo(x + c, y + h);
-        ctx.lineTo(x, y + h - c);
-        ctx.lineTo(x, y + c);
-        ctx.closePath();
-        ctx.fillStyle = Ui.css(0x060a14, 0.55 * alpha);
-        ctx.fill();
-        ctx.strokeStyle = Ui.css(color, alpha);
-        ctx.lineWidth = 2;
-        ctx.stroke();
     }
 
     override draw(ctx: CanvasRenderingContext2D): void {
@@ -927,7 +961,7 @@ export class Game extends Screen {
             Ui.tile(
                 ctx,
                 crosshair,
-                this.weapon * 128,
+                this.armed.icon * 128,
                 0,
                 128,
                 128,
@@ -940,7 +974,7 @@ export class Game extends Screen {
 
         // clawed: the edges of the view flash red
         const low =
-            this.health / PLAYER_HEALTH < 0.25
+            this.health / this.commando.health < 0.25
                 ? 0.12 + 0.08 * Math.sin(this.time * 6)
                 : 0;
         const shade = Math.max(this.hurtTime, low);
@@ -955,8 +989,8 @@ export class Game extends Screen {
         }
 
         // health
-        this.frame(ctx, 16, H - 92, 300, 66, 0x2af0ff);
-        const share = this.health / PLAYER_HEALTH;
+        Ui.frame(ctx, 16, H - 92, 300, 66, 0x2af0ff);
+        const share = this.health / this.commando.health;
         const color =
             share > 0.5 ? 0x3aff8a : share > 0.25 ? 0xffb020 : 0xff3a4a;
         Ui.fillRect(ctx, 28, H - 48, 276, 12, 0x10202a);
@@ -967,7 +1001,7 @@ export class Game extends Screen {
         for (let i = 0; i < 2; i++) {
             const x = W - 280 + i * 136;
             const current = i === this.weapon;
-            this.frame(
+            Ui.frame(
                 ctx,
                 x,
                 H - 102,
@@ -977,8 +1011,7 @@ export class Game extends Screen {
                 current ? 1 : 0.7,
             );
             const ready =
-                1 -
-                this.reload[i]! / (i === 0 ? LASER_INTERVAL : GRENADE_INTERVAL);
+                1 - this.reload[i]! / this.commando.weapons[i]!.interval;
             Ui.fillRect(ctx, x + 66, H - 34, 50, 5, 0x10202a);
             Ui.fillRect(
                 ctx,
@@ -991,8 +1024,8 @@ export class Game extends Screen {
         }
 
         const living = this.aliens.filter((a) => !a.dead).length;
-        this.frame(ctx, 12, 8, 250, 36, 0xff3ae0, 0.8);
-        this.frame(ctx, W - 262, 8, 250, 36, 0x2af0ff, 0.8);
+        Ui.frame(ctx, 12, 8, 250, 36, 0xff3ae0, 0.8);
+        Ui.frame(ctx, W - 262, 8, 250, 36, 0x2af0ff, 0.8);
 
         // a hit: four ticks around the crosshair
         if (this.hitTime > 0) {
@@ -1033,6 +1066,14 @@ export class Game extends Screen {
             2,
         );
         label(
+            Lang.t("LEVEL {0}/{1}", [this.levelIndex + 1, LEVELS.length]),
+            W / 2,
+            54,
+            0x9ff4ff,
+            2,
+            { align: "center" },
+        );
+        label(
             this.ship.sectionName(this.playerX, this.playerY),
             W - 256,
             14,
@@ -1041,11 +1082,13 @@ export class Game extends Screen {
             { align: "right", maxWidth: 119 },
         );
         const touch = this.main.input.touchMode;
+        const [first, second] = this.commando.weapons;
         label(
             Lang.t(
                 touch
                     ? "Left thumb: move   Right thumb: aim   FIRE: shoot   Tap a weapon to choose it   II: menu"
-                    : "WASD / arrows: move   Mouse: aim   Space / left click: fire   1: laser gun   2: grenade launcher   Esc: menu",
+                    : "WASD / arrows: move   Mouse: aim   Space / left click: fire   1: {0}   2: {1}   Esc: menu",
+                [Lang.t(first.name), Lang.t(second.name)],
             ),
             0,
             H - 18,
@@ -1056,10 +1099,11 @@ export class Game extends Screen {
         for (let i = 0; i < 2; i++) {
             const x = W - 280 + i * 136;
             const current = i === this.weapon;
+            const weapon = this.commando.weapons[i]!;
             Ui.tile(
                 ctx,
                 icons,
-                i * 112,
+                weapon.icon * 112,
                 0,
                 112,
                 56,
@@ -1068,7 +1112,7 @@ export class Game extends Screen {
                 current ? 1 : 0.45,
             );
             label(
-                Lang.t(i === 0 ? "1 LASER" : "2 LAUNCHER"),
+                Lang.t(weapon.label),
                 x + 6,
                 H - 38,
                 current ? 0xffd8fa : 0x6a9ab0,
@@ -1080,9 +1124,12 @@ export class Game extends Screen {
         if (this.over) {
             Ui.fillRect(ctx, 0, 0, W, H, 0x000000, 0.6);
             const v = this.victory;
+            const next = v && hasNext(this.levelIndex);
             this.centeredText(
                 ctx,
-                Lang.t(v ? "SHIP CLEARED" : "KILLED IN ACTION"),
+                next
+                    ? Lang.t("LEVEL {0} CLEARED", [this.levelIndex + 1])
+                    : Lang.t(v ? "SHIP CLEARED" : "KILLED IN ACTION"),
                 5,
                 170,
                 {
@@ -1097,15 +1144,23 @@ export class Game extends Screen {
             );
             this.centeredText(
                 ctx,
-                `${Lang.t(
-                    v
-                        ? "All ten alien boarders are dead. The ship is yours again."
-                        : "The aliens' claws got the better of you.",
-                )}\n${Lang.t(
-                    touch
-                        ? "Tap to return to the main menu"
-                        : "Press Enter to return to the main menu",
-                )}`,
+                next
+                    ? `${Lang.t(
+                          "A new wave of boarders is coming aboard, tougher than the last.",
+                      )}\n${Lang.t(
+                          touch
+                              ? "Tap for the next level"
+                              : "Press Enter for the next level",
+                      )}`
+                    : `${Lang.t(
+                          v
+                              ? "All ten alien boarders are dead. The ship is yours again."
+                              : "The aliens' claws got the better of you.",
+                      )}\n${Lang.t(
+                          touch
+                              ? "Tap to return to the main menu"
+                              : "Press Enter to return to the main menu",
+                      )}`,
                 2,
                 300,
             );
@@ -1122,7 +1177,11 @@ export class Game extends Screen {
         this.over = true;
         this.overAt = performance.now();
         this.victory = victory;
-        Audio.playMusic(victory ? "victory" : "defeat", true);
+        if (victory && hasNext(this.levelIndex)) {
+            // a level cleared: a fanfare, and quiet until the next wave
+            Audio.playMusic(null);
+            Audio.play("levelup");
+        } else Audio.playMusic(victory ? "victory" : "defeat", true);
         this.main.game = null;
         this.main.freeMouse();
     }
@@ -1140,6 +1199,8 @@ export class Game extends Screen {
                 weapon: this.weapon,
             },
             aliens: this.aliens.map((a) => a.getState()),
+            commando: this.commandoId,
+            level: this.levelIndex,
         };
     }
 

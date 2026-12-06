@@ -239,9 +239,9 @@ export class Alien {
         return blowDamage(this.size);
     }
 
-    /** Its pace (m/s) next to the commando's, by its size. */
+    /** Its pace (m/s), by its size, quicker at the higher levels. */
     speed(game: Game): number {
-        return alienSpeed(this.size, game.speed);
+        return alienSpeed(this.size, game.alienPace);
     }
 
     /** Whether the ray from o along d (a unit vector) goes through its head. */
@@ -347,7 +347,9 @@ export class Alien {
                 if (this.heavy) Audio.playAt("claw", dist);
                 if (dist <= reach + (this.heavy ? 0.6 : 0.3))
                     game.hurtPlayer(
-                        this.damage * (this.heavy ? HEAVY_BLOW : 1),
+                        this.damage *
+                            game.level.blow *
+                            (this.heavy ? HEAVY_BLOW : 1),
                     );
             }
             if (u >= 1) this.attackTime = -1;

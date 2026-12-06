@@ -221,3 +221,31 @@ export function tile(
     ctx.drawImage(img, sx, sy, w, h, x, y, w, h);
     ctx.globalAlpha = 1;
 }
+
+/** A neon frame with cut corners, over a dark glass fill. */
+export function frame(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    color: number,
+    alpha = 1.0,
+): void {
+    const c = 8;
+    ctx.beginPath();
+    ctx.moveTo(x + c, y);
+    ctx.lineTo(x + w - c, y);
+    ctx.lineTo(x + w, y + c);
+    ctx.lineTo(x + w, y + h - c);
+    ctx.lineTo(x + w - c, y + h);
+    ctx.lineTo(x + c, y + h);
+    ctx.lineTo(x, y + h - c);
+    ctx.lineTo(x, y + c);
+    ctx.closePath();
+    ctx.fillStyle = css(0x060a14, 0.55 * alpha);
+    ctx.fill();
+    ctx.strokeStyle = css(color, alpha);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+}

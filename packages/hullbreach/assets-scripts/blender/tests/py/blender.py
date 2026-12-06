@@ -1,7 +1,8 @@
 """Runs code inside Blender for the tests, which themselves run on plain
 Python: Blender builds every project in its factory startup file, with
-common.load_project() as the exporters do, measures the scene and prints
-the measurements as JSON, which the tests check.
+common.load_project() as the exporters do, measures the scene (each
+mesh's faces, triangles, bounds in the world and materials, each empty's
+place) and prints the measurements as JSON, which the tests check.
 
 Nothing is written into the repository: load_project() gets a temporary
 target folder, removed afterwards. Needs blender on the PATH.
@@ -38,16 +39,26 @@ for project in PROJECTS:
                      rows=[[cell is None or callable(cell) for cell in row] for row in built.rows],
                      cells=sum(cell is not None for row in built.rows for cell in row))
     meshes = []
+    empties = {}
     for obj in bpy.context.scene.objects:
+        if obj.type == "EMPTY":
+            empties[obj.name] = list(obj.matrix_world.translation)
         if obj.type != "MESH":
             continue
         mesh = obj.data
-        coords = [c for v in mesh.vertices for c in (obj.matrix_world @ v.co)]
+        mesh.calc_loop_triangles()
+        points = [obj.matrix_world @ v.co for v in mesh.vertices]
+        coords = [c for p in points for c in p]
         meshes.append({"name": obj.name, "faces": len(mesh.polygons),
+                       "triangles": len(mesh.loop_triangles),
+                       "min": [min(p[i] for p in points) for i in range(3)] if points else None,
+                       "max": [max(p[i] for p in points) for i in range(3)] if points else None,
                        "not_finite": sum(not math.isfinite(c) for c in coords),
                        "invalid": mesh.copy().validate(verbose=False),
-                       "materials": sum(1 for m in mesh.materials if m is not None)})
+                       "materials": sum(1 for m in mesh.materials if m is not None),
+                       "material_names": [m.name for m in mesh.materials if m is not None]})
     found["meshes"] = meshes
+    found["empties"] = empties
     results[project] = found
 print("RESULT " + json.dumps(results))
 '''

@@ -163,7 +163,7 @@ export class Fx {
         });
     }
 
-    /** Laser beam from the muzzle to the hit point (the game's), with its flashes. */
+    /** A beam from the muzzle to the hit point (the game's), with its flashes and a light of its color. */
     beam(from: THREE.Vector3, to: THREE.Vector3, color: number): void {
         let tex = this.beams.get(color);
         if (!tex) {
@@ -207,7 +207,7 @@ export class Fx {
             to.x - d.x * back,
             to.y - d.y * back,
             to.z - d.z * back,
-            0x40f0ff,
+            color === 0x30f0ff ? 0x40f0ff : color,
             2.0,
             0.15,
         );

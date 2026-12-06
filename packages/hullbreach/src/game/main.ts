@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { LightPool, patchAttenuation } from "../lights";
 import { Audio } from "./audio";
+import { CommandoMenu } from "./commandomenu";
 import { Game, type SaveData } from "./game";
 import { Input } from "./input";
 import { Lang } from "./lang";
@@ -192,10 +193,19 @@ export class Main {
         this.setScreen(new Menu(this, message));
     }
 
-    /** Resume the game in progress, or start a new one. */
+    /** Resume the game in progress, or choose the commando of a new one. */
     play(): void {
         if (this.input.touchMode) this.fullscreen();
-        this.game ??= new Game(this);
+        if (this.game) this.setScreen(this.game);
+        else this.setScreen(new CommandoMenu(this));
+    }
+
+    /** A new game with a commando (commando.ts), at a level (level.ts). */
+    newGame(commando: number, level = 0): void {
+        const old = this.game;
+        this.game = new Game(this, undefined, commando, level);
+        // setScreen() disposes the screen shown, a game left in the menu here
+        if (old && old !== this.screen) old.dispose();
         this.setScreen(this.game);
     }
 
