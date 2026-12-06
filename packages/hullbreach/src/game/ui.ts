@@ -127,6 +127,29 @@ export function lineHeight(): number {
     return getFont().lineHeight;
 }
 
+/** A text drawn, with its box in the HUD's 960x540. */
+export interface Written {
+    value: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
+/** The texts drawn since the e2e tests set texts to an array, else null. */
+export const written: { texts: Written[] | null } = { texts: null };
+
+/** Where a line of that width starts, from the x it is placed at, unscaled. */
+function lineStart(width: number, style: TextStyle): number {
+    if (style.maxWidth !== undefined && style.align === "center")
+        return (style.maxWidth - width) / 2;
+    if (style.maxWidth !== undefined && style.align === "right")
+        return style.maxWidth - width;
+    if (style.align === "center") return -width / 2;
+    if (style.align === "right") return -width;
+    return 0;
+}
+
 /** Draws text placed at (x, y). */
 export function text(
     ctx: CanvasRenderingContext2D,
@@ -138,20 +161,25 @@ export function text(
     const f = getFont();
     const scale = style.scale ?? 1;
     const lines = f.wrap(value, style.maxWidth);
+    if (written.texts) {
+        const starts = lines.map((line) => lineStart(f.lineWidth(line), style));
+        const ends = lines.map((line, i) => starts[i]! + f.lineWidth(line));
+        const left = Math.min(...starts);
+        written.texts.push({
+            value,
+            x: x + left * scale,
+            y,
+            w: (Math.max(...ends) - left) * scale,
+            h: lines.length * f.lineHeight * scale,
+        });
+    }
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
     ctx.imageSmoothingEnabled = false;
     const pass = (sheet: HTMLCanvasElement, ox: number, oy: number) => {
         lines.forEach((line, row) => {
-            let px = 0;
-            const width = f.lineWidth(line);
-            if (style.maxWidth !== undefined && style.align === "center")
-                px = (style.maxWidth - width) / 2;
-            else if (style.maxWidth !== undefined && style.align === "right")
-                px = style.maxWidth - width;
-            else if (style.align === "center") px = -width / 2;
-            else if (style.align === "right") px = -width;
+            let px = lineStart(f.lineWidth(line), style);
             const py = row * f.lineHeight;
             for (const char of line) {
                 const g = f.glyph(char);

@@ -263,7 +263,7 @@ export class CommandoMenu extends Screen {
                 maxWidth: card.w / scale,
                 shadow: SHADOW,
             });
-        line(commando.name, 10, 3, chosen ? 0xffd23a : 0x9ff4ff);
+        line(Lang.t(commando.name), 10, 3, chosen ? 0xffd23a : 0x9ff4ff);
         line(
             `${Lang.t("HEALTH {0}", [commando.health])}   ${Lang.t(
                 "SPEED {0} M/S",

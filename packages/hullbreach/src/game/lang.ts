@@ -9,7 +9,7 @@ export const NAMES = ["English", "Deutsch", "Polski", "Slovenščina"];
 const STORAGE_KEY = "hullbreach.language";
 
 /** German, Polish and Slovenian, by the English text. */
-const TEXTS: Record<string, [string, string, string]> = {
+export const TEXTS: Record<string, [string, string, string]> = {
     Play: ["Spielen", "Graj", "Igraj"],
     Save: ["Speichern", "Zapisz", "Shrani"],
     Load: ["Laden", "Wczytaj", "Naloži"],
@@ -41,8 +41,6 @@ const TEXTS: Record<string, [string, string, string]> = {
         "Naciśnij Enter, aby wrócić do menu głównego",
         "Pritisni Enter za vrnitev v glavni meni",
     ],
-    "VICTORY!": ["SIEG!", "ZWYCIĘSTWO!", "ZMAGA!"],
-    DEFEAT: ["NIEDERLAGE", "PORAŻKA", "PORAZ"],
     "Paused. Play continues the mission.": [
         "Pause. Spielen setzt die Mission fort.",
         "Pauza. Graj wznawia misję.",
@@ -107,7 +105,9 @@ const TEXTS: Record<string, [string, string, string]> = {
         "Dotknij, aby przejść do następnego poziomu",
         "Tapni za naslednjo stopnjo",
     ],
-    // the choice of the commando
+    // the choice of the commando, and the commandos by their names in commando.ts
+    RANGER: ["SPÄHER", "ZWIADOWCA", "IZVIDNIK"],
+    BREACHER: ["STÜRMER", "SZTURMOWIEC", "JURIŠNIK"],
     "Choose your commando": [
         "Wähle deinen Kommandosoldaten",
         "Wybierz komandosa",

@@ -43,6 +43,8 @@ Clearing the ship of a wave plays a fanfare, and Enter (or a tap) brings the nex
 
 The main menu has _Play_, _Save_, _Load_ and _Language_ (English, Deutsch, Polski, Slovenščina). The saved game, with its commando and level, and the language are kept in the browser's local storage.
 
+Every text the game shows is a row of `src/game/lang.ts`, looked up by its English wording, with its German, Polish and Slovenian; `{0}`, `{1}`… stand for the values put in. Its tests (`tests/ts/unit/lang/`, `tests/ts/e2e/language/`) fail on a text shown but missing from the table, a row no longer used, a translation with other values than its English, a letter the HUD's pixel font lacks, English left on a screen in another language, and a text outside the view.
+
 ## Keyboard and mouse
 
 | Mouse / key         | Action                                                 |

@@ -24,6 +24,10 @@ export interface Hooked {
         main: Part;
         Audio: Part;
         Lang: Part;
+        /** German, Polish and Slovenian, by the English text (lang.ts). */
+        TEXTS: Record<string, [string, string, string]>;
+        /** The HUD's drawing, with written, the texts drawn while it is an array. */
+        Ui: Part;
         Res: Part;
         THREE: Part;
         /** The sound effects noted since listen(). */
