@@ -14,7 +14,7 @@ numpy = projects.numpy
 class NormalizeReachesThePeakAndEndsQuietlyTest(unittest.TestCase):
 
     def test_normalize_reaches_the_peak_and_ends_quietly(self):
-        sound = projects.module("sound")
+        sound = projects.helpers
         signal = 0.2 + 0.1 * sound.sine(440, 0.5)
         out = sound.normalize(signal.copy(), 0.8)
         self.assertAlmostEqual(float(numpy.max(numpy.abs(out))), 0.8, places=3)

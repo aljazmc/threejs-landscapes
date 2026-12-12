@@ -12,7 +12,7 @@ import projects
 class KeyNamesTest(unittest.TestCase):
 
     def test_key_names(self):
-        key = projects.module("song").key
+        key = projects.helpers.key
         for name, expected in (("C4", 60), ("A4", 69), ("F#3", 54), ("Bb2", 46), ("c-1", 0),
                                ("G9", 127), ("C##4", 62), ("E#4", 65), (38, 38)):
             with self.subTest(name=name):

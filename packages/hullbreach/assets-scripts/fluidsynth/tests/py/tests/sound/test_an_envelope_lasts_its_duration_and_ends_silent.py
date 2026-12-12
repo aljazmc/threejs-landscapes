@@ -14,7 +14,7 @@ numpy = projects.numpy
 class AnEnvelopeLastsItsDurationAndEndsSilentTest(unittest.TestCase):
 
     def test_an_envelope_lasts_its_duration_and_ends_silent(self):
-        sound = projects.module("sound")
+        sound = projects.helpers
         long = sound.envelope(1.0, attack=0.01, decay=0.1, sustain=0.5, release=0.1, hold=0.2)
         self.assertEqual(len(long), sound.RATE)
         self.assertEqual(long[0], 0.0)

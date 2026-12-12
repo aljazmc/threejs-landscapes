@@ -14,7 +14,7 @@ numpy = projects.numpy
 class OscillatorsPlayTheirFrequencyTest(unittest.TestCase):
 
     def test_oscillators_play_their_frequency(self):
-        sound = projects.module("sound")
+        sound = projects.helpers
         for wave in ("sine", "square", "saw", "triangle"):
             with self.subTest(wave=wave):
                 signal = getattr(sound, wave)(441.0, 1.0)

@@ -14,7 +14,7 @@ import projects
 class MidiIsAValidType1FileTest(unittest.TestCase):
 
     def test_midi_is_a_valid_type_1_file(self):
-        song = projects.module("song")
+        song = projects.helpers
         music = song.Song(100, 8, tail=1.5)
         music.track(48).chord(0, song.chord("D3"), 4).chord(4, song.chord("A2", "major"), 4)
         music.track(0, drums=True).note(0, 36, 0.5).note(7.5, 38, 0.5)

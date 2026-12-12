@@ -11,7 +11,7 @@ library, so it needs no pytest. A package has up to two kinds of suites:
 
 A package names all its suites. With one suite it runs here; with more, or
 none named (all of them), each runs in a process of its own (python3, or
-Blender again), as the suites' scripts share module names (common, ...).
+Blender again), as the suites' helpers share module names (projects, ...).
 Tests that need Blender, numpy or Pillow skip themselves where those are
 missing, so it runs with any of Blender's, Inkscape's or FluidSynth's
 Python; ./project.sh pytests runs it in the aljazmc/* images.

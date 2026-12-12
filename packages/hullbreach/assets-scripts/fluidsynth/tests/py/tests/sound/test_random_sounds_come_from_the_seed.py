@@ -1,5 +1,5 @@
-"""noise() and pluck() are the same for the same seed and differ for
-another, so a script always writes the same file.
+"""noise() is the same for the same seed and differs for another, so a
+script always writes the same file.
 
 Run: python3 -m unittest discover tests/py -p test_random_sounds_come_from_the_seed.py
 """
@@ -14,7 +14,6 @@ numpy = projects.numpy
 class RandomSoundsComeFromTheSeedTest(unittest.TestCase):
 
     def test_random_sounds_come_from_the_seed(self):
-        sound = projects.module("sound")
-        for make in (lambda seed: sound.noise(0.05, seed), lambda seed: sound.pluck(220, 0.05, seed=seed)):
-            self.assertTrue(numpy.array_equal(make(3), make(3)))
-            self.assertFalse(numpy.array_equal(make(3), make(4)))
+        sound = projects.helpers
+        self.assertTrue(numpy.array_equal(sound.noise(0.05, 3), sound.noise(0.05, 3)))
+        self.assertFalse(numpy.array_equal(sound.noise(0.05, 3), sound.noise(0.05, 4)))

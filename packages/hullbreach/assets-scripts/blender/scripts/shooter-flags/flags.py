@@ -1,9 +1,8 @@
 import math
+import os
 
 import bpy
 import numpy
-
-from shooter import Sheet, clear_scene, new_object, node, setup_scene
 
 # Sprite sheet of 60x40 language flags in one row: English (Union Jack),
 # Deutsch, Polski, Slovenščina, as cloth waving to the right, seen from the
@@ -14,6 +13,111 @@ PIXELS_PER_METER = 100
 FLAG_W, FLAG_H = 0.5, 0.3
 TEXTURE_W, TEXTURE_H = 500, 300
 
+
+# --- helpers ---------------------------------------------------------------
+
+class Sheet:
+    """Sprite sheet of equally sized cells. Each cell is a function posing
+    the scene for that frame (or None for an empty cell). post, if given,
+    changes the rendered RGBA canvas (rows top down) before it is saved."""
+
+    def __init__(self, width, height, rows, post=None):
+        self.width = width
+        self.height = height
+        self.rows = rows
+        self.post = post
+
+
+def color(hex_color, alpha=1.0):
+    """Hex sRGB to the linear RGBA that node sockets expect."""
+    def linear(channel):
+        channel /= 255
+        if channel <= 0.04045:
+            return channel / 12.92
+        return ((channel + 0.055) / 1.055) ** 2.4
+    return tuple(linear(int(hex_color[i:i + 2], 16)) for i in (1, 3, 5)) + (alpha,)
+
+
+def clear_scene():
+    for collection in (bpy.data.objects, bpy.data.meshes, bpy.data.materials,
+                       bpy.data.cameras, bpy.data.lights, bpy.data.curves,
+                       bpy.data.images):
+        for block in list(collection):
+            collection.remove(block)
+
+
+def setup_scene(samples=48, transparent=True, sun=True):
+    """Cycles, so the sprites carry soft edges in the alpha channel."""
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = samples > 64
+    scene.cycles.pixel_filter_type = 'BLACKMAN_HARRIS'
+    scene.cycles.filter_width = 1.2
+    scene.cycles.max_bounces = 4
+    scene.render.film_transparent = transparent
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = 'PNG'
+    scene.render.image_settings.color_mode = 'RGBA'
+    scene.view_settings.view_transform = 'Standard'
+    scene.view_settings.look = 'None'
+    add_world()
+    if sun:
+        add_sun()
+    return scene
+
+
+def add_world(hex_color="#283050", strength=0.6):
+    world = bpy.data.worlds.new("Sky")
+    bpy.context.scene.world = world
+    world.use_nodes = True
+    background = world.node_tree.nodes["Background"]
+    background.inputs["Color"].default_value = color(hex_color)
+    background.inputs["Strength"].default_value = strength
+    return world
+
+
+def add_sun(energy=3.0, rotation=(50, 0, -30)):
+    light = bpy.data.lights.new("Sun", 'SUN')
+    light.energy = energy
+    light.angle = math.radians(8)
+    light.color = color("#e8f0ff")[:3]
+    sun = bpy.data.objects.new("Sun", light)
+    bpy.context.collection.objects.link(sun)
+    sun.rotation_euler = [math.radians(angle) for angle in rotation]
+    return sun
+
+
+def node(tree, kind, inputs=(), **properties):
+    """Inputs are (socket, value) pairs; a value that is a socket gets
+    linked, anything else becomes the socket's default value."""
+    new = tree.nodes.new(kind)
+    for name, value in properties.items():
+        setattr(new, name, value)
+    for socket, value in inputs:
+        socket = new.inputs[socket]
+        if isinstance(value, bpy.types.NodeSocket):
+            tree.links.new(value, socket)
+        else:
+            socket.default_value = value
+    return new
+
+
+def new_object(name, data=None, parent=None, location=(0, 0, 0),
+               rotation=(0, 0, 0), scale=(1, 1, 1), mat=None):
+    obj = bpy.data.objects.new(name, data)
+    bpy.context.collection.objects.link(obj)
+    obj.parent = parent
+    obj.location = location
+    obj.rotation_euler = [math.radians(angle) for angle in rotation]
+    obj.scale = scale
+    if mat is not None:
+        data.materials.append(mat)
+    return obj
+
+
+# --- flags -----------------------------------------------------------------
 
 def hex_rgb(hex_color):
     return numpy.array([int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)])
@@ -169,3 +273,23 @@ def flags():
         return pose
 
     return Sheet(WIDTH, HEIGHT, [[show(obj) for obj in cloths]])
+
+
+# --- output ----------------------------------------------------------------
+
+def load_project(target):
+    """Build the project and return what it made, a Sheet, with its
+    output path (without extension), named after the project's folder, inside
+    the package-level target directory; the exporters and saveblend.py call it."""
+    result = flags()
+    project_dir = os.path.dirname(os.path.abspath(__file__))
+    # the package holds assets-scripts/blender/scripts/<project>/
+    target_dir = os.path.abspath(os.path.join(project_dir, *[os.pardir] * 4, target))
+    os.makedirs(target_dir, exist_ok=True)
+
+    return result, os.path.join(target_dir, os.path.basename(project_dir))
+
+
+# blender -P scripts/shooter-flags/flags.py builds it to look at in Blender
+if __name__ == "__main__":
+    flags()

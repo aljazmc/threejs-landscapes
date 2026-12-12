@@ -14,7 +14,7 @@ numpy = projects.numpy
 class RemoveOffsetCentresTheAudioTest(unittest.TestCase):
 
     def test_remove_offset_centres_the_audio(self):
-        song = projects.module("song")
+        song = projects.helpers
         tone = 0.3 * numpy.sin(numpy.arange(20000) * 2 * numpy.pi * 440 / song.RATE)
         audio = numpy.column_stack((tone + 0.2, tone - 0.1)).astype(numpy.float32)
         for loop in (False, True):

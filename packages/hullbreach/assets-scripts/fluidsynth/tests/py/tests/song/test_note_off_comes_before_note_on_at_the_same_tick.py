@@ -13,7 +13,7 @@ import projects
 class NoteOffComesBeforeNoteOnAtTheSameTickTest(unittest.TestCase):
 
     def test_note_off_comes_before_note_on_at_the_same_tick(self):
-        song = projects.module("song")
+        song = projects.helpers
         track = song.Song(120, 4).track(33, volume=90)
         track.note(1, "C4", 1).note(0, "C4", 1).note(3, "E4", 0)
         events = track.events()

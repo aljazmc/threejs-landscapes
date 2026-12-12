@@ -1,9 +1,269 @@
-import aliens
+import math
+import os
+
+import bmesh
+import bpy
+from mathutils import Vector
 
 EXPORT = "glb"
 
 # Low six-legged bug with mandibles and two raptorial claws in front.
 
 
+# --- helpers ---------------------------------------------------------------
+
+def color(hex_color, alpha=1.0):
+    """Hex sRGB to the linear RGBA that node sockets expect."""
+    def linear(channel):
+        channel /= 255
+        if channel <= 0.04045:
+            return channel / 12.92
+        return ((channel + 0.055) / 1.055) ** 2.4
+    return tuple(linear(int(hex_color[i:i + 2], 16)) for i in (1, 3, 5)) + (alpha,)
+
+
+def clear_scene():
+    for collection in (bpy.data.objects, bpy.data.meshes, bpy.data.materials,
+                       bpy.data.cameras, bpy.data.lights, bpy.data.curves,
+                       bpy.data.images):
+        for block in list(collection):
+            collection.remove(block)
+
+
+def material(name, hex_color, roughness=0.7, metallic=0.0, emission=0.0):
+    existing = bpy.data.materials.get(name)
+    if existing:
+        return existing
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    mat["hex"] = hex_color
+    mat["glow"] = emission > 0
+    shader = mat.node_tree.nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = color(hex_color)
+    shader.inputs["Roughness"].default_value = roughness
+    shader.inputs["Metallic"].default_value = metallic
+    if emission:
+        shader.inputs["Emission Color"].default_value = color(hex_color)
+        shader.inputs["Emission Strength"].default_value = emission
+    return mat
+
+
+def new_object(name, data=None, parent=None, location=(0, 0, 0),
+               rotation=(0, 0, 0), scale=(1, 1, 1), mat=None):
+    obj = bpy.data.objects.new(name, data)
+    bpy.context.collection.objects.link(obj)
+    obj.parent = parent
+    obj.location = location
+    obj.rotation_euler = [math.radians(angle) for angle in rotation]
+    obj.scale = scale
+    if mat is not None:
+        data.materials.append(mat)
+    return obj
+
+
+def joint(name, parent=None, location=(0, 0, 0)):
+    """Empty that a limb hangs from; the game poses it by rotating it."""
+    return new_object(name, None, parent, location)
+
+
+def mesh_from(name, build, smooth=False):
+    bm = bmesh.new()
+    build(bm)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    if smooth:
+        mesh.shade_smooth()
+    return mesh
+
+
+def box(name, size, mat, parent=None, location=(0, 0, 0), rotation=(0, 0, 0),
+        bevel=0.0):
+    def build(bm):
+        bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=size, verts=bm.verts)
+        if bevel:
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=2,
+                            affect='EDGES')
+    return new_object(name, mesh_from(name, build), parent, location,
+                      rotation, mat=mat)
+
+
+def cylinder(name, radius, depth, mat, parent=None, location=(0, 0, 0),
+             rotation=(0, 0, 0), top=None, sides=12, smooth=True, scale=(1, 1, 1)):
+    """Cylinder (or cone, with a top radius) standing on its base at the
+    origin and reaching depth up along +Z."""
+    def build(bm):
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=sides,
+                              radius1=radius,
+                              radius2=radius if top is None else top,
+                              depth=depth)
+        bmesh.ops.translate(bm, vec=(0, 0, depth / 2), verts=bm.verts)
+    return new_object(name, mesh_from(name, build, smooth), parent, location,
+                      rotation, scale, mat)
+
+
+def limb(name, radius, length, mat, parent, top=None, sides=8):
+    """Cylinder hanging down from its joint."""
+    return cylinder(name, radius, length, mat, parent, (0, 0, -length),
+                    top=top if top is not None else radius, sides=sides)
+
+
+def sphere(name, radius, mat, parent=None, location=(0, 0, 0),
+           scale=(1, 1, 1), rotation=(0, 0, 0), subdivisions=2):
+    def build(bm):
+        bmesh.ops.create_icosphere(bm, subdivisions=subdivisions,
+                                   radius=radius)
+    return new_object(name, mesh_from(name, build, True), parent, location,
+                      rotation, scale, mat)
+
+
+def tube(name, points, radius, mat, parent=None, sides=6):
+    """Round tube through 3D points, for pipes, cables and claws."""
+    def build(bm):
+        rings = []
+        for index, point in enumerate(points):
+            point = Vector(point)
+            before = Vector(points[max(index - 1, 0)])
+            after = Vector(points[min(index + 1, len(points) - 1)])
+            tangent = (after - before).normalized()
+            up = Vector((0, 0, 1)) if abs(tangent.z) < 0.9 else Vector((1, 0, 0))
+            side = tangent.cross(up).normalized()
+            up = side.cross(tangent)
+            r = radius(index / (len(points) - 1)) if callable(radius) else radius
+            rings.append([bm.verts.new(point + r * (math.cos(a) * side
+                                                    + math.sin(a) * up))
+                          for a in (2 * math.pi * i / sides
+                                    for i in range(sides))])
+        for ring, following in zip(rings, rings[1:], strict=False):
+            for i in range(sides):
+                j = (i + 1) % sides
+                bm.faces.new((ring[i], ring[j], following[j], following[i]))
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+    return new_object(name, mesh_from(name, build, True), parent, mat=mat)
+
+
+# --- parts of an alien -----------------------------------------------------
+# The parts hang from empties ("joints"), which the game turns by their names
+# to animate the alien: ../exportglb.py lists them.
+
+def skins(name, skin, chitin, glow):
+    """Clears the scene and returns the species' materials."""
+    clear_scene()
+    return (material(name + " Skin", skin, 0.3, 0.1),
+            material(name + " Chitin", chitin, 0.45, 0.2),
+            material(name + " Glow", glow, emission=6.0))
+
+
+def start(height):
+    """The Body joint at height."""
+    return joint("Body", location=(0, 0, height))
+
+
+def blade(name, parent, length, width, mat, curl=0.35, location=(0, 0, 0),
+          rotation=(0, 0, 0)):
+    """Curved claw pointing down -Z from its joint, bending towards -Y."""
+    holder = joint(name, parent, location)
+    holder.rotation_euler = [math.radians(a) for a in rotation]
+    points = [(0, -curl * length * (t * t), -length * t) for t in
+              (i / 6 for i in range(7))]
+    tube(name + " Blade", points, lambda t: width * (1 - t) + 0.004, mat, holder,
+         sides=5)
+    return holder
+
+
+def claw_arm(body, side, shoulder, upper, fore, claws, claw_length, skin, chitin,
+             glow, thickness=0.06, elbow=-50, spread=0.06):
+    """Arm on side (1 = +X) hanging from the shoulder point with a hand of
+    claws; the joint is named ClawL or ClawR."""
+    name = "ClawL" if side > 0 else "ClawR"
+    arm = joint(name, body, shoulder)
+    arm.rotation_euler = (math.radians(-25), 0, math.radians(-10 * side))
+    sphere(name + " Shoulder", thickness * 1.5, chitin, arm)
+    limb(name + " Upper", thickness, upper, skin, arm, top=thickness * 0.8)
+    elbow_joint = joint(name + " Elbow", arm, (0, 0, -upper))
+    elbow_joint.rotation_euler = (math.radians(elbow), 0, 0)
+    sphere(name + " Elbow Knob", thickness * 1.1, chitin, elbow_joint)
+    limb(name + " Fore", thickness * 0.9, fore, chitin, elbow_joint, top=thickness * 0.7)
+    hand = joint(name + " Hand", elbow_joint, (0, 0, -fore))
+    sphere(name + " Palm", thickness * 1.1, skin, hand, scale=(1.2, 1, 1))
+    for index in range(claws):
+        offset = (index - (claws - 1) / 2) * spread
+        blade(f"{name} Talon {index}", hand, claw_length, thickness * 0.5,
+              glow if index == claws // 2 else chitin, location=(offset, 0, 0),
+              rotation=(0, offset * 120, 0))
+    return arm
+
+
+def insect_legs(body, pairs, length, height, skin, chitin, spread=0.25,
+                thickness=0.04, reach=1.0):
+    """Pairs of jointed legs fanning out to the sides, in a tripod gait."""
+    for pair in range(pairs):
+        y = (pair - (pairs - 1) / 2) * spread
+        for side in (1, -1):
+            group = "LegA" if (pair + (side > 0)) % 2 else "LegB"
+            name = f"{group} {pair * 2 + (side > 0)}"
+            hip = joint(name, body, (side * 0.12, y, 0))
+            fan = math.radians((pair - (pairs - 1) / 2) * 25)
+            hip.rotation_euler = (0, 0, -side * fan)
+            # upper segment rising outwards, then a long one down to the floor
+            up = joint(name + " Upper", hip)
+            up.rotation_euler = (0, math.radians(-side * 125), 0)
+            limb(name + " Femur", thickness, length * 0.45 * reach, chitin, up,
+                 top=thickness * 0.8)
+            knee = joint(name + " Knee", up, (0, 0, -length * 0.45 * reach))
+            sphere(name + " Knee Knob", thickness * 1.2, skin, knee)
+            down = joint(name + " Down", knee)
+            down.rotation_euler = (0, math.radians(side * 105), 0)
+            limb(name + " Tibia", thickness * 0.8, height * 1.15, skin, down,
+                 top=thickness * 0.2)
+
+
+def eyes(parent, count, radius, mat, location, spread):
+    for index in range(count):
+        x = (index - (count - 1) / 2) * spread
+        sphere(f"Eye {index}", radius, mat, parent,
+               (location[0] + x, location[1], location[2] - abs(x) * 0.3),
+               subdivisions=1)
+
+
+# --- crawler ---------------------------------------------------------------
+
 def crawler():
-    aliens.crawler()
+    """Low six-legged bug with mandibles and two raptorial claws in front."""
+    skin, chitin, glow = skins("Crawler", "#3b5a1e", "#1c2a0e", "#e8ff2a")
+    body = start(0.55)
+    sphere("Thorax", 0.3, chitin, body, scale=(0.9, 1.2, 0.6))
+    sphere("Abdomen", 0.38, skin, body, (0, 0.55, 0.05), scale=(0.9, 1.3, 0.7))
+    for index in range(4):
+        box(f"Stripe {index}", (0.5, 0.04, 0.02), glow, body, (0, 0.35 + 0.13 * index, 0.3))
+    insect_legs(body, 3, 0.9, 0.55, skin, chitin, spread=0.3)
+    head = joint("Head", body, (0, -0.38, 0.05))
+    sphere("Skull", 0.18, chitin, head, scale=(1.0, 1.0, 0.8))
+    eyes(head, 4, 0.025, glow, (0, -0.15, 0.06), 0.06)
+    for side in (1, -1):
+        blade(f"Mandible {side}", head, 0.18, 0.03, skin, curl=0.6,
+              location=(side * 0.08, -0.12, -0.05), rotation=(-80, 0, side * 30))
+        claw_arm(body, side, (side * 0.2, -0.3, 0.1), 0.3, 0.3, 2, 0.25, skin, chitin,
+                 glow, thickness=0.04, elbow=-80)
+
+
+# --- output ----------------------------------------------------------------
+
+def load_project(target):
+    """Build the project and return what it made, None for a model, with its
+    output path (without extension), named after the project's folder, inside
+    the package-level target directory; the exporters and saveblend.py call it."""
+    result = crawler()
+    project_dir = os.path.dirname(os.path.abspath(__file__))
+    # the package holds assets-scripts/blender/scripts/<project>/
+    target_dir = os.path.abspath(os.path.join(project_dir, *[os.pardir] * 4, target))
+    os.makedirs(target_dir, exist_ok=True)
+
+    return result, os.path.join(target_dir, os.path.basename(project_dir))
+
+
+# blender -P scripts/shooter-crawler/crawler.py builds it to look at in Blender
+if __name__ == "__main__":
+    crawler()

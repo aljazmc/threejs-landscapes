@@ -1,6 +1,6 @@
 """The Python tests of the Blender scripts, one test a file. unittest
 discover finds them here, as a package, and puts tests/py first on
-sys.path, so they import the helpers there: load_common, projects,
+sys.path, so they import the helpers there: projects, scripts,
 map_file, blender. The tests of tests/scenes build every project in
 Blender and skip without blender on the PATH; the others need only Python.
 

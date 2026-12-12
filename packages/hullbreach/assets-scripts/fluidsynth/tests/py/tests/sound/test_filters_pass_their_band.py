@@ -19,7 +19,7 @@ def level(signal):
 class FiltersPassTheirBandTest(unittest.TestCase):
 
     def test_filters_pass_their_band(self):
-        sound = projects.module("sound")
+        sound = projects.helpers
         low, high = sound.sine(100, 0.2), sound.sine(8000, 0.2)
         self.assertGreater(level(sound.lowpass(low, 1000)), 0.6)
         self.assertLess(level(sound.lowpass(high, 1000)), 0.15)

@@ -1,6 +1,6 @@
 """The Python tests of the FluidSynth scripts, one test a file. unittest
 discover finds them here, as a package, and puts tests/py first on
-sys.path, so they import the helpers there: load_common, projects,
+sys.path, so they import the helpers there: projects, scripts,
 midi_reader. Tests that build sounds need numpy and skip without it; none
 plays a Song, so fluidsynth is never run.
 

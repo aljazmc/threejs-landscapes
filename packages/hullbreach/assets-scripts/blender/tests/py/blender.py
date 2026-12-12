@@ -1,6 +1,6 @@
 """Runs code inside Blender for the tests, which themselves run on plain
 Python: Blender builds every project in its factory startup file, with
-common.load_project() as the exporters do, measures the scene (each
+each project's load_project() as the exporters do, measures the scene (each
 mesh's faces, triangles, bounds in the world and materials, each empty's
 place) and prints the measurements as JSON, which the tests check.
 
@@ -18,17 +18,14 @@ import projects
 BLENDER = shutil.which("blender")
 
 PROBE = '''
-import json, math, sys, tempfile
-sys.path.insert(0, SCRIPTS_DIR)
+import json, math, runpy, tempfile
 import bpy
-from common import load_project
 
 TMP = tempfile.mkdtemp()
 results = {}
-for project in PROJECTS:
-    sys.argv = ["blender", "--", project]
+for project, script in PROJECTS:
     try:
-        built, _ = load_project(TMP)
+        built, _ = runpy.run_path(script)["load_project"](TMP)
     except Exception as error:
         results[project] = {"error": f"{type(error).__name__}: {error}"}
         continue
@@ -66,8 +63,7 @@ print("RESULT " + json.dumps(results))
 
 def probe(timeout=1800):
     """{project: measurements} of every project, built in one Blender."""
-    script = (PROBE.replace("SCRIPTS_DIR", repr(str(projects.SCRIPTS)))
-              .replace("PROJECTS", repr(projects.projects())))
+    script = PROBE.replace("PROJECTS", repr([(p, str(projects.source(p))) for p in projects.projects()]))
     result = subprocess.run(
         [BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr", script],
         capture_output=True, text=True, timeout=timeout, cwd=projects.PACKAGE, check=False,

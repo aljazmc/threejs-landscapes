@@ -1,5 +1,5 @@
-"""The rail gun is made of the ship's own materials (ship_materials() of
-shooter.py), lit by its magenta neon, the color of its beam in the game,
+"""The rail gun is made of the ship's own materials (ship_materials()),
+lit by its magenta neon, the color of its beam in the game,
 with cyan sights like the laser gun's, and its body and plates of its own,
 like the other guns.
 

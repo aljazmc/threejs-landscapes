@@ -1,23 +1,10 @@
+import math
+import os
 import random
 
+import bmesh
+import bpy
 import numpy
-
-from shooter import (
-    Sheet,
-    box,
-    clear_scene,
-    color,
-    cylinder,
-    emission_material,
-    front_camera,
-    material,
-    mix_color,
-    new_object,
-    node,
-    setup_scene,
-    shader_material,
-    sphere,
-)
 
 # Textures of the ship's walls, floors and ceilings: 256x256 pixel tiles of
 # 1x1 m that repeat seamlessly, modeled as relief panels seen from the front
@@ -34,6 +21,223 @@ PIXELS_PER_METER = TILE
 SECTIONS = ["engine", "hallway", "cabin", "control"]
 KINDS = ["base", "panel", "top", "floor", "ceiling"]
 
+
+# --- helpers ---------------------------------------------------------------
+
+class Sheet:
+    """Sprite sheet of equally sized cells. Each cell is a function posing
+    the scene for that frame (or None for an empty cell). post, if given,
+    changes the rendered RGBA canvas (rows top down) before it is saved."""
+
+    def __init__(self, width, height, rows, post=None):
+        self.width = width
+        self.height = height
+        self.rows = rows
+        self.post = post
+
+
+def color(hex_color, alpha=1.0):
+    """Hex sRGB to the linear RGBA that node sockets expect."""
+    def linear(channel):
+        channel /= 255
+        if channel <= 0.04045:
+            return channel / 12.92
+        return ((channel + 0.055) / 1.055) ** 2.4
+    return tuple(linear(int(hex_color[i:i + 2], 16)) for i in (1, 3, 5)) + (alpha,)
+
+
+def clear_scene():
+    for collection in (bpy.data.objects, bpy.data.meshes, bpy.data.materials,
+                       bpy.data.cameras, bpy.data.lights, bpy.data.curves,
+                       bpy.data.images):
+        for block in list(collection):
+            collection.remove(block)
+
+
+def setup_scene(samples=48, transparent=True, sun=True):
+    """Cycles, so the sprites carry soft edges in the alpha channel."""
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = samples > 64
+    scene.cycles.pixel_filter_type = 'BLACKMAN_HARRIS'
+    scene.cycles.filter_width = 1.2
+    scene.cycles.max_bounces = 4
+    scene.render.film_transparent = transparent
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = 'PNG'
+    scene.render.image_settings.color_mode = 'RGBA'
+    scene.view_settings.view_transform = 'Standard'
+    scene.view_settings.look = 'None'
+    add_world()
+    if sun:
+        add_sun()
+    return scene
+
+
+def add_world(hex_color="#283050", strength=0.6):
+    world = bpy.data.worlds.new("Sky")
+    bpy.context.scene.world = world
+    world.use_nodes = True
+    background = world.node_tree.nodes["Background"]
+    background.inputs["Color"].default_value = color(hex_color)
+    background.inputs["Strength"].default_value = strength
+    return world
+
+
+def add_sun(energy=3.0, rotation=(50, 0, -30)):
+    light = bpy.data.lights.new("Sun", 'SUN')
+    light.energy = energy
+    light.angle = math.radians(8)
+    light.color = color("#e8f0ff")[:3]
+    sun = bpy.data.objects.new("Sun", light)
+    bpy.context.collection.objects.link(sun)
+    sun.rotation_euler = [math.radians(angle) for angle in rotation]
+    return sun
+
+
+def front_camera(width, height, pixels_per_meter, location=(0, -20, 0),
+                 rotation=(90, 0, 0)):
+    """Orthographic camera looking along +Y (by default) at the XZ plane,
+    rendering width x height pixels with pixels_per_meter."""
+    scene = bpy.context.scene
+    scene.render.resolution_x = width
+    scene.render.resolution_y = height
+    camera = new_object("Camera", bpy.data.cameras.new("Camera"),
+                        location=location, rotation=rotation)
+    camera.data.type = 'ORTHO'
+    camera.data.ortho_scale = max(width, height) / pixels_per_meter
+    camera.data.clip_start = 0.1
+    camera.data.clip_end = 200
+    scene.camera = camera
+    return camera
+
+
+def material(name, hex_color, roughness=0.7, metallic=0.0, emission=0.0):
+    existing = bpy.data.materials.get(name)
+    if existing:
+        return existing
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    mat["hex"] = hex_color
+    mat["glow"] = emission > 0
+    shader = mat.node_tree.nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = color(hex_color)
+    shader.inputs["Roughness"].default_value = roughness
+    shader.inputs["Metallic"].default_value = metallic
+    if emission:
+        shader.inputs["Emission Color"].default_value = color(hex_color)
+        shader.inputs["Emission Strength"].default_value = emission
+    return mat
+
+
+def node(tree, kind, inputs=(), **properties):
+    """Inputs are (socket, value) pairs; a value that is a socket gets
+    linked, anything else becomes the socket's default value."""
+    new = tree.nodes.new(kind)
+    for name, value in properties.items():
+        setattr(new, name, value)
+    for socket, value in inputs:
+        socket = new.inputs[socket]
+        if isinstance(value, bpy.types.NodeSocket):
+            tree.links.new(value, socket)
+        else:
+            socket.default_value = value
+    return new
+
+
+def mix_color(tree, factor, a, b):
+    mix = node(tree, "ShaderNodeMix", data_type='RGBA', clamp_factor=True)
+    for index, value in ((0, factor), (6, a), (7, b)):
+        if isinstance(value, bpy.types.NodeSocket):
+            tree.links.new(value, mix.inputs[index])
+        else:
+            mix.inputs[index].default_value = value
+    return mix.outputs[2]
+
+
+def shader_material(name, build):
+    """Material whose Principled BSDF inputs are linked by build(tree, bsdf)."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    tree = mat.node_tree
+    build(tree, tree.nodes["Principled BSDF"])
+    return mat
+
+
+def emission_material(name, hex_color, strength=1.0):
+    """Pure light, for the glowing parts of images."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    tree = mat.node_tree
+    tree.nodes.remove(tree.nodes["Principled BSDF"])
+    emit = node(tree, "ShaderNodeEmission", [("Color", color(hex_color)),
+                                             ("Strength", strength)])
+    tree.links.new(emit.outputs[0], tree.nodes["Material Output"].inputs[0])
+    return mat
+
+
+def new_object(name, data=None, parent=None, location=(0, 0, 0),
+               rotation=(0, 0, 0), scale=(1, 1, 1), mat=None):
+    obj = bpy.data.objects.new(name, data)
+    bpy.context.collection.objects.link(obj)
+    obj.parent = parent
+    obj.location = location
+    obj.rotation_euler = [math.radians(angle) for angle in rotation]
+    obj.scale = scale
+    if mat is not None:
+        data.materials.append(mat)
+    return obj
+
+
+def mesh_from(name, build, smooth=False):
+    bm = bmesh.new()
+    build(bm)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    if smooth:
+        mesh.shade_smooth()
+    return mesh
+
+
+def box(name, size, mat, parent=None, location=(0, 0, 0), rotation=(0, 0, 0),
+        bevel=0.0):
+    def build(bm):
+        bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=size, verts=bm.verts)
+        if bevel:
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=2,
+                            affect='EDGES')
+    return new_object(name, mesh_from(name, build), parent, location,
+                      rotation, mat=mat)
+
+
+def cylinder(name, radius, depth, mat, parent=None, location=(0, 0, 0),
+             rotation=(0, 0, 0), top=None, sides=12, smooth=True, scale=(1, 1, 1)):
+    """Cylinder (or cone, with a top radius) standing on its base at the
+    origin and reaching depth up along +Z."""
+    def build(bm):
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=sides,
+                              radius1=radius,
+                              radius2=radius if top is None else top,
+                              depth=depth)
+        bmesh.ops.translate(bm, vec=(0, 0, depth / 2), verts=bm.verts)
+    return new_object(name, mesh_from(name, build, smooth), parent, location,
+                      rotation, scale, mat)
+
+
+def sphere(name, radius, mat, parent=None, location=(0, 0, 0),
+           scale=(1, 1, 1), rotation=(0, 0, 0), subdivisions=2):
+    def build(bm):
+        bmesh.ops.create_icosphere(bm, subdivisions=subdivisions,
+                                   radius=radius)
+    return new_object(name, mesh_from(name, build, True), parent, location,
+                      rotation, scale, mat)
+
+
+# --- tiles -----------------------------------------------------------------
 
 def grimy(name, dark, light, scale=8.0, roughness=0.6, metallic=0.5):
     """Metal with noise in its color, for plates that are not too clean."""
@@ -281,3 +485,23 @@ def tiles():
             rows.append([show((row, kind), lit) if (row, kind) in built.groups else None
                          for kind in KINDS])
     return Sheet(TILE, TILE, rows, post=split)
+
+
+# --- output ----------------------------------------------------------------
+
+def load_project(target):
+    """Build the project and return what it made, a Sheet, with its
+    output path (without extension), named after the project's folder, inside
+    the package-level target directory; the exporters and saveblend.py call it."""
+    result = tiles()
+    project_dir = os.path.dirname(os.path.abspath(__file__))
+    # the package holds assets-scripts/blender/scripts/<project>/
+    target_dir = os.path.abspath(os.path.join(project_dir, *[os.pardir] * 4, target))
+    os.makedirs(target_dir, exist_ok=True)
+
+    return result, os.path.join(target_dir, os.path.basename(project_dir))
+
+
+# blender -P scripts/shooter-tiles/tiles.py builds it to look at in Blender
+if __name__ == "__main__":
+    tiles()

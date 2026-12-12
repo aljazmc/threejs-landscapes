@@ -2,8 +2,10 @@
 function returning samples (a sound effect) or a Song (music), and the
 package they write into. build() imports numpy through the scripts, so the
 tests that call it skip themselves with skip_reason()."""
-import importlib
+import ast
+import runpy
 import sys
+import types
 from pathlib import Path
 
 try:
@@ -32,32 +34,57 @@ def source(project):
     return SCRIPTS / project / (name(project) + ".py")
 
 
-def module(script):
-    """A module of scripts/ (sound, song, common)."""
-    if str(SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(SCRIPTS))
-    return importlib.import_module(script)
+_scripts = {}
+
+
+def script(project):
+    """The names a project's script defines, run once per test run."""
+    if project not in _scripts:
+        _scripts[project] = runpy.run_path(str(source(project)))
+    return _scripts[project]
+
+
+class Helpers:
+    """The functions and constants the projects carry copies of, each from
+    the first project that has it: the copies are alike
+    (test_copies_of_a_function_are_alike.py)."""
+
+    def __getattr__(self, name):
+        for project in projects():
+            if name in script(project):
+                return script(project)[name]
+        raise AttributeError(f"no project has {name}")
+
+
+helpers = Helpers()
+
+
+def exporter():
+    """export.py's imports, constants and functions, without its last lines,
+    which export a project."""
+    path = SCRIPTS / "export.py"
+    tree = ast.parse(path.read_text(), str(path))
+    kept = [node for node in tree.body
+            if isinstance(node, (ast.Import, ast.FunctionDef))
+            or (isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant))]
+    module = types.ModuleType("export")
+    exec(compile(ast.Module(kept, []), str(path), "exec"), module.__dict__)
+    return module
 
 
 _built = {}
 
 
 def build(project):
-    """What the project's function returns, once per test run. Each project
-    is imported from its own folder, so modules of two projects never meet."""
+    """What the project's function returns, once per test run."""
     if project not in _built:
-        module("sound")
-        sys.path.insert(0, str(SCRIPTS / project))
-        try:
-            imported = importlib.import_module(name(project))
-            _built[project] = getattr(imported, name(project))()
-        finally:
-            sys.path.remove(str(SCRIPTS / project))
+        _built[project] = script(project)[name(project)]()
     return _built[project]
 
 
 def is_song(result):
-    return isinstance(result, module("song").Song)
+    """Every project of music has its own copy of the class Song."""
+    return type(result).__name__ == "Song"
 
 
 def skip_reason():

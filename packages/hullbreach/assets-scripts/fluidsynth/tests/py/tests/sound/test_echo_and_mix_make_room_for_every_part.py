@@ -14,7 +14,7 @@ numpy = projects.numpy
 class EchoAndMixMakeRoomForEveryPartTest(unittest.TestCase):
 
     def test_echo_and_mix_make_room_for_every_part(self):
-        sound = projects.module("sound")
+        sound = projects.helpers
         click = numpy.zeros(10)
         click[0] = 1.0
         echoed = sound.echo(click, 0.01, feedback=0.5, repeats=3)
