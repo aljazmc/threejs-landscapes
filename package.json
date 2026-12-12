@@ -1,6 +1,6 @@
 {
     "name": "threejs-landscapes",
-    "version": "0.0.14",
+    "version": "0.0.15",
     "description": "A browser FPS game in three.js and a React Three Fiber starter",
     "author": "aljazmc",
     "license": "MIT",
