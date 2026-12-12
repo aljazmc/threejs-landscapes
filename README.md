@@ -64,7 +64,33 @@ The development builds bundle every dependency. The production builds leave out 
 
 The unit tests import only modules that don't need the DOM. Neither they nor the end-to-end tests are type checked: the package tsconfigs include only `src`.
 
-The end-to-end tests need browsers, which the Node container doesn't have. `./project.sh e2e [args...]` runs `yarn e2e` in the `aljazmc/chromium-debian` image, with its Chromium, for example `./project.sh e2e --project=hullbreach` for one package. `playwright.config.ts` starts each package's `s:<package>` development server on its own port (8101 and 8102).
+### End-to-end tests
+
+The end-to-end tests need a browser, which the Node container doesn't have, so they run in `aljazmc/chromium-debian` or `aljazmc/chromium-alpine`, with the Chromium and Node of the image. `playwright.config.ts` starts each package's `s:<package>` development server on its own port (8101 and 8102), and the trace of a failed test is kept in `.cache/playwright/`.
+
+Install the dependencies first, once (`./project.sh start` does it too, and then serves hullbreach):
+
+```sh
+./project.sh compose && ./project.sh composehack && ./project.sh node
+```
+
+`./project.sh e2e [args...]` runs `yarn e2e` in the Debian image and passes the arguments on to Playwright:
+
+```sh
+./project.sh e2e                                     # every package
+./project.sh e2e --project=hullbreach                # one package
+./project.sh e2e --project=hullbreach game.e2e.ts    # only the files that match
+```
+
+In the Alpine image, run the same without `project.sh`:
+
+```sh
+docker run --rm --init --ipc=host --network=host \
+    --user "$(id -u):$(id -g)" -e HOME=/tmp -e NODE_NO_WARNINGS=1 \
+    -e CHROMIUM=/usr/bin/chromium -v "$PWD:$PWD" -w "$PWD" \
+    aljazmc/chromium-alpine:latest \
+    node .yarn/releases/yarn-4.18.1.cjs e2e --project=hullbreach
+```
 
 `yarn perf` (`PERFORMANCE=1 ./project.sh e2e --project=performance --workers=1` from the host) measures each package after a warm-up: the time from the navigation to the first drawn frame, and the mean, 95th percentile and slowest frame times. WebGL runs on SwiftShader, on the CPU, so the game, which draws its menu at the high quality, takes about a second a frame there. The budgets only catch a page that stops loading or drawing; CI puts the table into the job summary and keeps the numbers as the `performance` artifact, to follow the trend. Two more checks run with it, one test a file in `tests/e2e/performance/`: the JavaScript heap of each package grows by at most 16 MB in the 15 seconds after its first frame, measured after a garbage collection, so nothing leaks frame by frame, and each package fetches every file once.
 
