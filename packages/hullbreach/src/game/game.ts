@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { fromThree, joint, jointRotation, toThree, vecToThree } from "../space";
-import { RADIUS as ALIEN_RADIUS, Alien, type AlienData } from "./alien";
+import { alienOnRay, aliensOnRay } from "./aim";
+import { RADIUS as ALIEN_RADIUS, Alien } from "./alien";
 import { Audio } from "./audio";
 import {
     type Commando,
@@ -11,38 +12,24 @@ import {
 } from "./commando";
 import { Flare, Fx } from "./fx";
 import * as Gfx from "./gfx";
+import { drawHud } from "./hud";
 import { MOUSE_LEFT } from "./input";
-import { Lang } from "./lang";
 import { hasNext, LEVELS, type Level, levelOf } from "./level";
 import type { Main } from "./main";
-import * as Res from "./res";
-import {
-    LASER_RANGE,
-    PLAYER_HEIGHT,
-    POST_REACH,
-    plan,
-    SPECIES,
-    SPEED,
-    startHealth,
-} from "./rules";
+import { alertAll, gatheredPacks } from "./plans";
+import { LASER_RANGE, SPECIES, SPEED, startHealth } from "./rules";
+import type { SaveData } from "./save";
 import { Screen } from "./screen";
 import type { Ship } from "./ship";
+import {
+    onFireButton,
+    onPauseButton,
+    STICK_DEAD_ZONE,
+    STICK_RADIUS,
+    TOUCH_LOOK_SPEED,
+    weaponPanelAt,
+} from "./touch";
 import * as Ui from "./ui";
-
-export interface SaveData {
-    player: {
-        x: number;
-        y: number;
-        yaw: number;
-        pitch: number;
-        health: number;
-        weapon: number;
-    };
-    aliens: AlienData[];
-    /** The commando's id and the level's index; 0 in saves from before. */
-    commando?: number;
-    level?: number;
-}
 
 interface Grenade {
     obj: THREE.Object3D;
@@ -71,20 +58,7 @@ const MOUSE_SPEED = 0.0025;
 const MAX_PITCH = 1.45;
 const PATH_TIME = 0.25;
 
-// touchscreens, in the 960x540 coordinates of the HUD
-/** Radians per HUD pixel a finger drags on the right half. */
-const TOUCH_LOOK_SPEED = 0.006;
-/** How far the joystick's knob goes from where the thumb landed. */
-const STICK_RADIUS = 70;
-const STICK_DEAD_ZONE = 0.15;
-/** Where the joystick waits for the thumb. */
-const STICK_HOME = { x: 170, y: Ui.HEIGHT - 205 };
-const FIRE_BUTTON = { x: Ui.WIDTH - 110, y: Ui.HEIGHT - 205, r: 56 };
-const PAUSE_BUTTON = { x: Ui.WIDTH / 2 - 26, y: 8, w: 52, h: 36 };
-
 const W = Ui.WIDTH;
-const H = Ui.HEIGHT;
-const SHADOW = { dx: 1, dy: 1, color: 0x000000, alpha: 0.8 };
 const GRENADE_NOSE = new THREE.Vector3(0, -1, 0);
 
 const basis = new THREE.Matrix4();
@@ -409,35 +383,19 @@ export class Game extends Screen {
         );
     }
 
-    // --- the aliens' plans -----------------------------------------------
+    // --- the aliens' plans (see plans.ts) --------------------------------
 
-    /**
-     * An alien was hurt: the whole ship turns hostile. The small, fast ones
-     * and the two nearest of the others rush the commando at once; the big
-     * ones lie in wait around corners on his way; the rest gather in packs
-     * of two or three at hidden spots and charge together, or lie in wait
-     * too when none is near enough to gather with.
-     */
+    /** An alien was hurt: the whole ship turns hostile. */
     private alertAll(hit: Alien): void {
-        const ship = this.ship;
-        const far = (a: Alien) => this.distanceTo(a.x, a.y);
-        const calm = this.aliens
-            .filter((a) => a !== hit && !a.dead && !a.angry)
-            .sort((a, b) => far(a) - far(b));
-        const taken = new Set<number>();
-        const cover = (a: Alien) =>
-            ship.cover(a.x, a.y, this.playerX, this.playerY, taken, POST_REACH);
-        for (const { role, aliens } of plan(calm)) {
-            const first = aliens[0]!;
-            if (role === "charge") first.alert("charge", -1, ship);
-            else if (role === "ambush")
-                first.alert("ambush", cover(first), ship);
-            else {
-                const id = ++this.packs;
-                const meet = cover(first);
-                for (const a of aliens) a.alert("pack", meet, ship, id);
-            }
-        }
+        alertAll(
+            hit,
+            this.aliens,
+            this.ship,
+            this.playerX,
+            this.playerY,
+            (a) => this.distanceTo(a.x, a.y),
+            () => ++this.packs,
+        );
     }
 
     /** The pack charges together. */
@@ -447,15 +405,8 @@ export class Game extends Screen {
 
     /** A pack charges once all of it has gathered. */
     private updatePacks(): void {
-        const gathered = new Map<number, boolean>();
-        for (const a of this.aliens) {
-            if (a.dead || a.pack === 0) continue;
-            gathered.set(
-                a.pack,
-                (gathered.get(a.pack) ?? true) && a.atPost(this.ship),
-            );
-        }
-        for (const [pack, all] of gathered) if (all) this.packCharge(pack);
+        for (const pack of gatheredPacks(this.aliens, this.ship))
+            this.packCharge(pack);
     }
 
     hurtPlayer(damage: number): void {
@@ -573,52 +524,6 @@ export class Game extends Screen {
         return fromThree(m.getWorldPosition(new THREE.Vector3()));
     }
 
-    /** Distance along a ray to where it enters the alien's cylinder, or -1. */
-    private rayAlien(a: Alien, o: THREE.Vector3, d: THREE.Vector3): number {
-        const fx = o.x - a.x;
-        const fy = o.y - a.y;
-        const r = a.hitRadius;
-        let best = -1;
-        const qa = d.x * d.x + d.y * d.y;
-        if (qa > 1e-9) {
-            const qb = 2 * (fx * d.x + fy * d.y);
-            const qc = fx * fx + fy * fy - r * r;
-            const disc = qb * qb - 4 * qa * qc;
-            if (disc >= 0) {
-                let t = (-qb - Math.sqrt(disc)) / (2 * qa);
-                if (t < 0 && qc < 0) t = 0; // starting inside
-                const z = o.z + d.z * t;
-                if (t >= 0 && z >= 0 && z <= a.height) best = t;
-            }
-        }
-        if (best < 0 && d.z !== 0) {
-            const t = (a.height - o.z) / d.z;
-            const px = fx + d.x * t;
-            const py = fy + d.y * t;
-            if (t > 0 && px * px + py * py <= r * r) best = t;
-        }
-        return best;
-    }
-
-    /** The nearest living alien along the ray within maxDist, and how far. */
-    private alienOnRay(
-        o: THREE.Vector3,
-        d: THREE.Vector3,
-        maxDist: number,
-    ): { alien: Alien | null; dist: number } {
-        let hit: Alien | null = null;
-        let dist = maxDist;
-        for (const a of this.aliens) {
-            if (a.dead) continue;
-            const t = this.rayAlien(a, o, d);
-            if (t >= 0 && t < dist) {
-                hit = a;
-                dist = t;
-            }
-        }
-        return { alien: hit, dist };
-    }
-
     /**
      * A beam: the first alien in the line of fire is hit, or every one up
      * to the wall if it pierces.
@@ -638,8 +543,8 @@ export class Game extends Screen {
             LASER_RANGE,
         );
         const hits = weapon.pierce
-            ? this.aliensOnRay(o, d, wall)
-            : [this.alienOnRay(o, d, wall)];
+            ? aliensOnRay(this.aliens, o, d, wall)
+            : [alienOnRay(this.aliens, o, d, wall)];
         const end = weapon.pierce ? wall : hits[0]!.dist;
         this.fx.beam(
             this.muzzle(),
@@ -656,21 +561,6 @@ export class Game extends Screen {
             this.fx.splash(p.x, p.y, p.z, 5);
             this.hitTime = 0.15;
         }
-    }
-
-    /** Every living alien along the ray within maxDist, nearest first. */
-    private aliensOnRay(
-        o: THREE.Vector3,
-        d: THREE.Vector3,
-        maxDist: number,
-    ): { alien: Alien; dist: number }[] {
-        const hits: { alien: Alien; dist: number }[] = [];
-        for (const alien of this.aliens) {
-            if (alien.dead) continue;
-            const dist = this.rayAlien(alien, o, d);
-            if (dist >= 0 && dist < maxDist) hits.push({ alien, dist });
-        }
-        return hits.sort((a, b) => a.dist - b.dist);
     }
 
     private fireGrenade(weapon: Weapon): void {
@@ -720,7 +610,7 @@ export class Game extends Screen {
             const d = v.normalize();
             const o = new THREE.Vector3(g.x, g.y, g.z);
             const wall = this.ship.raycast(g.x, g.y, g.z, d.x, d.y, d.z, step);
-            const hit = this.alienOnRay(o, d, wall);
+            const hit = alienOnRay(this.aliens, o, d, wall);
             if (hit.alien || wall < step || g.age > 6) {
                 const headshot = hit.alien?.headOnRay(o, d) ?? false;
                 const p = o.addScaledVector(d, Math.max(0, hit.dist - 0.1));
@@ -799,24 +689,17 @@ export class Game extends Screen {
     private touchControls(): boolean {
         const input = this.main.input;
         for (const t of input.began) {
-            const p = PAUSE_BUTTON;
-            if (
-                t.x >= p.x &&
-                t.x < p.x + p.w &&
-                t.y >= p.y &&
-                t.y < p.y + p.h
-            ) {
+            if (onPauseButton(t.x, t.y)) {
                 this.pause();
                 return true;
             }
-            const panel = this.weaponPanelAt(t.x, t.y);
+            const panel = weaponPanelAt(t.x, t.y);
             if (panel >= 0) {
                 t.role = "weapon";
                 this.select(panel);
                 continue;
             }
-            const f = FIRE_BUTTON;
-            if (Math.hypot(t.x - f.x, t.y - f.y) <= f.r * 1.25) {
+            if (onFireButton(t.x, t.y)) {
                 t.role = "fire";
                 continue;
             }
@@ -847,85 +730,6 @@ export class Game extends Screen {
         return false;
     }
 
-    /** The weapon whose HUD panel is at (x, y), or -1. */
-    private weaponPanelAt(x: number, y: number): number {
-        for (let i = 0; i < 2; i++) {
-            const px = W - 280 + i * 136;
-            if (x >= px && x < px + 124 && y >= H - 102 && y < H - 26) return i;
-        }
-        return -1;
-    }
-
-    private drawTouchControls(ctx: CanvasRenderingContext2D): void {
-        const circle = (
-            x: number,
-            y: number,
-            r: number,
-            fill: number,
-            fillAlpha: number,
-            line: number,
-            lineAlpha: number,
-        ) => {
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fillStyle = Ui.css(fill, fillAlpha);
-            ctx.fill();
-            ctx.strokeStyle = Ui.css(line, lineAlpha);
-            ctx.lineWidth = 2;
-            ctx.stroke();
-        };
-
-        // the joystick, where the thumb landed, or waiting at home
-        const thumb = [...this.main.input.touches.values()].find(
-            (t) => t.role === "move",
-        );
-        const base = thumb ? { x: thumb.startX, y: thumb.startY } : STICK_HOME;
-        const alpha = thumb ? 1 : 0.45;
-        circle(
-            base.x,
-            base.y,
-            STICK_RADIUS,
-            0x060a14,
-            0.35 * alpha,
-            0x2af0ff,
-            0.6 * alpha,
-        );
-        circle(
-            base.x + this.stick.x * STICK_RADIUS,
-            base.y + this.stick.y * STICK_RADIUS,
-            28,
-            0x2af0ff,
-            0.35 * alpha,
-            0x9ff4ff,
-            0.9 * alpha,
-        );
-
-        // the fire button
-        const f = FIRE_BUTTON;
-        const ready = this.reload[this.weapon]! <= 0;
-        circle(
-            f.x,
-            f.y,
-            f.r,
-            0xff3ae0,
-            this.touchFire ? 0.45 : 0.18,
-            0xff3ae0,
-            ready ? 0.9 : 0.45,
-        );
-        Ui.text(ctx, Lang.t("FIRE"), f.x, f.y - Ui.lineHeight(), {
-            scale: 2,
-            align: "center",
-            color: ready ? 0xffd8fa : 0x9a6a90,
-            shadow: SHADOW,
-        });
-
-        // the pause button: two bars in a frame
-        const p = PAUSE_BUTTON;
-        Ui.frame(ctx, p.x, p.y, p.w, p.h, 0x2af0ff, 0.8);
-        Ui.fillRect(ctx, p.x + 18, p.y + 9, 5, 18, 0x9ff4ff);
-        Ui.fillRect(ctx, p.x + 29, p.y + 9, 5, 18, 0x9ff4ff);
-    }
-
     // --- HUD ------------------------------------------------------------
 
     private fadeHud(dt: number): void {
@@ -941,230 +745,32 @@ export class Game extends Screen {
     }
 
     override draw(ctx: CanvasRenderingContext2D): void {
-        const label = (
-            value: string,
-            x: number,
-            y: number,
-            color: number,
-            scale = 1,
-            style: Ui.TextStyle = {},
-        ) =>
-            Ui.text(ctx, value, x, y, {
-                ...style,
-                scale,
-                color,
-                shadow: SHADOW,
-            });
-
-        if (!this.over) {
-            const crosshair = Res.image("crosshair");
-            Ui.tile(
-                ctx,
-                crosshair,
-                this.armed.icon * 128,
-                0,
-                128,
-                128,
-                W / 2 - 64,
-                H / 2 - 64,
-                this.reload[this.weapon]! > 0 ? 0.5 : 1,
-            );
-        }
-        Ui.scanlines(ctx);
-
-        // clawed: the edges of the view flash red
-        const low =
-            this.health / this.commando.health < 0.25
-                ? 0.12 + 0.08 * Math.sin(this.time * 6)
-                : 0;
-        const shade = Math.max(this.hurtTime, low);
-        if (shade > 0) {
-            const red = Ui.css(0xff1030, shade * 0.8);
-            ctx.fillStyle = red;
-            ctx.fillRect(0, 0, W, 24);
-            ctx.fillRect(0, H - 24, W, 24);
-            ctx.fillRect(0, 24, 24, H - 48);
-            ctx.fillRect(W - 24, 24, 24, H - 48);
-            Ui.fillRect(ctx, 0, 0, W, H, 0xff1030, shade * 0.25);
-        }
-
-        // health
-        Ui.frame(ctx, 16, H - 92, 300, 66, 0x2af0ff);
-        const share = this.health / this.commando.health;
-        const color =
-            share > 0.5 ? 0x3aff8a : share > 0.25 ? 0xffb020 : 0xff3a4a;
-        Ui.fillRect(ctx, 28, H - 48, 276, 12, 0x10202a);
-        Ui.fillRect(ctx, 28, H - 48, 276 * share, 12, color);
-
-        // weapons with their reload bars
-        const icons = Res.image("icons");
-        for (let i = 0; i < 2; i++) {
-            const x = W - 280 + i * 136;
-            const current = i === this.weapon;
-            Ui.frame(
-                ctx,
-                x,
-                H - 102,
-                124,
-                76,
-                current ? 0xff3ae0 : 0x2a6a80,
-                current ? 1 : 0.7,
-            );
-            const ready =
-                1 - this.reload[i]! / this.commando.weapons[i]!.interval;
-            Ui.fillRect(ctx, x + 66, H - 34, 50, 5, 0x10202a);
-            Ui.fillRect(
-                ctx,
-                x + 66,
-                H - 34,
-                50 * ready,
-                5,
-                ready >= 1 ? 0x3aff8a : 0xffb020,
-            );
-        }
-
-        const living = this.aliens.filter((a) => !a.dead).length;
-        Ui.frame(ctx, 12, 8, 250, 36, 0xff3ae0, 0.8);
-        Ui.frame(ctx, W - 262, 8, 250, 36, 0x2af0ff, 0.8);
-
-        // a hit: four ticks around the crosshair
-        if (this.hitTime > 0) {
-            const cx = W / 2;
-            const cy = H / 2;
-            ctx.strokeStyle = Ui.css(0xffffff, this.hitTime / 0.15);
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            for (const sx of [-1, 1])
-                for (const sy of [-1, 1]) {
-                    ctx.moveTo(cx + sx * 10, cy + sy * 10);
-                    ctx.lineTo(cx + sx * 18, cy + sy * 18);
-                }
-            ctx.stroke();
-        }
-        // a hit in the head: HEADSHOT under the crosshair, fading out
-        if (this.headshotTime > 0)
-            Ui.text(ctx, Lang.t("HEADSHOT"), W / 2, H / 2 + 34, {
-                scale: 2,
-                color: 0xffd23a,
-                align: "center",
-                shadow: SHADOW,
-                alpha: Math.min(1, this.headshotTime / 0.3),
-            });
-
-        label(
-            Lang.t("HEALTH {0}", [Math.ceil(this.health)]),
-            28,
-            H - 78,
-            0x9ff4ff,
-            2,
+        const input = this.main.input;
+        drawHud(
+            ctx,
+            {
+                over: this.over,
+                victory: this.victory,
+                time: this.time,
+                health: this.health,
+                commando: this.commando,
+                weapon: this.weapon,
+                armed: this.armed,
+                reload: this.reload,
+                hurtTime: this.hurtTime,
+                hitTime: this.hitTime,
+                headshotTime: this.headshotTime,
+                aliens: this.aliens,
+                levelIndex: this.levelIndex,
+                section: this.ship.sectionName(this.playerX, this.playerY),
+                touch: input.touchMode,
+                touches: input.touches,
+                stick: this.stick,
+                touchFire: this.touchFire,
+            },
+            (value, scale, y, style) =>
+                this.centeredText(ctx, value, scale, y, style),
         );
-        label(
-            Lang.t("HOSTILES {0}/{1}", [living, this.aliens.length]),
-            24,
-            14,
-            0xff9af0,
-            2,
-        );
-        label(
-            Lang.t("LEVEL {0}/{1}", [this.levelIndex + 1, LEVELS.length]),
-            W / 2,
-            54,
-            0x9ff4ff,
-            2,
-            { align: "center" },
-        );
-        label(
-            this.ship.sectionName(this.playerX, this.playerY),
-            W - 256,
-            14,
-            0x9ff4ff,
-            2,
-            { align: "right", maxWidth: 119 },
-        );
-        const touch = this.main.input.touchMode;
-        const [first, second] = this.commando.weapons;
-        label(
-            Lang.t(
-                touch
-                    ? "Left thumb: move   Right thumb: aim   FIRE: shoot   Tap a weapon to choose it   II: menu"
-                    : "WASD / arrows: move   Mouse: aim   Space / left click: fire   1: {0}   2: {1}   Esc: menu",
-                [Lang.t(first.name), Lang.t(second.name)],
-            ),
-            0,
-            H - 18,
-            0x7a9ab8,
-            1,
-            { align: "center", maxWidth: W },
-        );
-        for (let i = 0; i < 2; i++) {
-            const x = W - 280 + i * 136;
-            const current = i === this.weapon;
-            const weapon = this.commando.weapons[i]!;
-            Ui.tile(
-                ctx,
-                icons,
-                weapon.icon * 112,
-                0,
-                112,
-                56,
-                x + 6,
-                H - 96,
-                current ? 1 : 0.45,
-            );
-            label(
-                Lang.t(weapon.label),
-                x + 6,
-                H - 38,
-                current ? 0xffd8fa : 0x6a9ab0,
-            );
-        }
-
-        if (touch && !this.over) this.drawTouchControls(ctx);
-
-        if (this.over) {
-            Ui.fillRect(ctx, 0, 0, W, H, 0x000000, 0.6);
-            const v = this.victory;
-            const next = v && hasNext(this.levelIndex);
-            this.centeredText(
-                ctx,
-                next
-                    ? Lang.t("LEVEL {0} CLEARED", [this.levelIndex + 1])
-                    : Lang.t(v ? "SHIP CLEARED" : "KILLED IN ACTION"),
-                5,
-                170,
-                {
-                    color: v ? 0x3af6ff : 0xff3a5a,
-                    shadow: {
-                        dx: 1,
-                        dy: 1,
-                        color: v ? 0x0a3a5a : 0x5a0a1a,
-                        alpha: 1,
-                    },
-                },
-            );
-            this.centeredText(
-                ctx,
-                next
-                    ? `${Lang.t(
-                          "A new wave of boarders is coming aboard, tougher than the last.",
-                      )}\n${Lang.t(
-                          touch
-                              ? "Tap for the next level"
-                              : "Press Enter for the next level",
-                      )}`
-                    : `${Lang.t(
-                          v
-                              ? "All ten alien boarders are dead. The ship is yours again."
-                              : "The aliens' claws got the better of you.",
-                      )}\n${Lang.t(
-                          touch
-                              ? "Tap to return to the main menu"
-                              : "Press Enter to return to the main menu",
-                      )}`,
-                2,
-                300,
-            );
-        }
     }
 
     // --- victory and defeat ---------------------------------------------

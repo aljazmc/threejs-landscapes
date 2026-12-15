@@ -1,25 +1,13 @@
 import * as THREE from "three";
-import type { Light, LightPool } from "../lights";
+import type { LightPool } from "../lights";
 import { jointRotation, joints, nodeName, place, toThree } from "../space";
+import { type Blocker, boxDistSq, rayBox } from "./boxes";
 import * as Gfx from "./gfx";
+import { buildHull } from "./hull";
 import { Lang } from "./lang";
 import * as Res from "./res";
-
-export interface Prop {
-    name: string;
-    x: number;
-    y: number;
-    angle: number;
-    blocked: number[] | null;
-}
-
-const TILE = 256;
-/** Cells per side of the meshes the hull is cut into. */
-const CHUNK = 4;
-/** Base, panel, top, floor, ceiling. */
-const KINDS = 5;
-/** The tile of the bow window. */
-const WINDOW = 4 * 5;
+import { placeShipLights } from "./shiplights";
+import { type Prop, parseMap } from "./shipmap";
 
 const NEIGHBORS = [
     [1, 0],
@@ -32,28 +20,10 @@ const NEIGHBORS = [
     [-1, -1],
 ] as const;
 
-interface Group {
-    tile: number;
-    cx: number;
-    cy: number;
-    points: number[];
-    uvs: number[];
-    idx: number[];
-}
-
 const turn = new THREE.Quaternion();
 
 /** How near a prop may come to a cell's center before paths avoid the cell. */
 const PATH_CLEARANCE = 0.3;
-
-/** The space a prop fills: a box standing on the floor, in game coordinates. */
-interface Blocker {
-    x0: number;
-    y0: number;
-    x1: number;
-    y1: number;
-    top: number;
-}
 
 /**
  * The spaceship of res/shooter-map.txt (written by
@@ -93,45 +63,17 @@ export class Ship {
         this.parse(Res.text("map.txt"));
         this.labelAreas();
         scene.add(this.root);
-        this.buildHull();
+        buildHull(this, this.root);
         this.placeProps();
-        this.placeLights(lights);
+        placeShipLights(lights);
     }
 
     private parse(text: string): void {
-        for (const raw of text.split("\n")) {
-            const line = raw.replace(/\r$/, "");
-            if (line.length === 0) continue;
-            if (!/[0-9]/.test(line)) {
-                this.rows.push(line);
-                continue;
-            }
-            const t = line.split(" ");
-            const num = (i: number) => Number.parseFloat(t[i] ?? "0");
-            switch (t[0]) {
-                case "player":
-                    this.playerStart = { x: num(1), y: num(2), angle: num(3) };
-                    break;
-                case "alien":
-                    this.alienStarts.push({ x: num(2), y: num(3) });
-                    break;
-                default: {
-                    const cells = t[4];
-                    this.props.push({
-                        name: t[0] ?? "",
-                        x: num(1),
-                        y: num(2),
-                        angle: num(3),
-                        blocked:
-                            cells === undefined || cells === "-"
-                                ? null
-                                : cells
-                                      .split(",")
-                                      .map((v) => Number.parseInt(v, 10)),
-                    });
-                }
-            }
-        }
+        const map = parseMap(text);
+        this.rows.push(...map.rows);
+        this.props.push(...map.props);
+        this.playerStart = map.playerStart;
+        this.alienStarts.push(...map.alienStarts);
         this.height = this.rows.length;
         this.width = this.rows[0]?.length ?? 0;
         this.propHeight = new Array<number>(this.width * this.height).fill(0);
@@ -166,7 +108,7 @@ export class Ship {
     }
 
     /** Engine room, hallway, cabins, control room: the row of the textures. */
-    private section(x: number, y: number): number {
+    section(x: number, y: number): number {
         switch (this.charAt(x, y)) {
             case "e":
                 return 0;
@@ -451,237 +393,6 @@ export class Ship {
 
     // --- building -------------------------------------------------------
 
-    /** Walls, floors and ceilings, grouped by texture into chunks of cells. */
-    private buildHull(): void {
-        const all = Gfx.pixels(Res.image("tiles"));
-        const lastRow = Math.trunc(all.height / TILE / 2);
-        const groups = new Map<number, Group>();
-
-        const quad = (
-            tile: number,
-            cellX: number,
-            cellY: number,
-            corners: number[][],
-            uvs: number[][],
-        ) => {
-            const chunkX = Math.trunc(cellX / CHUNK);
-            const chunkY = Math.trunc(cellY / CHUNK);
-            const key = (tile * 100 + chunkY) * 100 + chunkX;
-            let g = groups.get(key);
-            if (!g) {
-                g = {
-                    tile,
-                    cx: (chunkX + 0.5) * CHUNK,
-                    cy: (chunkY + 0.5) * CHUNK,
-                    points: [],
-                    uvs: [],
-                    idx: [],
-                };
-                groups.set(key, g);
-            }
-            const base = g.points.length / 3;
-            for (let i = 0; i < 4; i++) {
-                const [x = 0, y = 0, z = 0] = corners[i]!;
-                // in three.js, around the chunk's center (see space.ts)
-                g.points.push(x - g.cx, -(y - g.cy), z);
-                g.uvs.push(uvs[i]![0]!, uvs[i]![1]!);
-            }
-            // y is mirrored, so the corners turn the other way
-            for (const i of [0, 2, 1, 0, 3, 2]) g.idx.push(base + i);
-        };
-
-        /** Wall face on the edge from (x0, y0) to (x1, y1), between heights lo and hi. */
-        const wall = (
-            x: number,
-            y: number,
-            x0: number,
-            y0: number,
-            x1: number,
-            y1: number,
-            lo: number,
-            hi: number,
-            top: number,
-            window: boolean,
-        ) => {
-            const row = this.section(x, y);
-            const topStart = top - 1;
-            const baseEnd = Math.min(1, topStart);
-            const u0 = x0 + y0;
-            const u1 = x1 + y1;
-            // base: the lowest meter, top: the meter under the ceiling, panels between
-            const bands = [
-                { from: 0, to: baseEnd, tile: row * KINDS, v: 1 },
-                {
-                    from: baseEnd,
-                    to: topStart,
-                    tile: window ? WINDOW : row * KINDS + 1,
-                    v: 1,
-                },
-                { from: topStart, to: top, tile: row * KINDS + 2, v: top },
-            ];
-            for (const b of bands) {
-                const from = Math.max(b.from, lo);
-                const to = Math.min(b.to, hi);
-                if (to - from < 0.001) continue;
-                quad(
-                    b.tile,
-                    x,
-                    y,
-                    [
-                        [x0, y0, from],
-                        [x1, y1, from],
-                        [x1, y1, to],
-                        [x0, y0, to],
-                    ],
-                    [
-                        [u0, b.v - from],
-                        [u1, b.v - from],
-                        [u1, b.v - to],
-                        [u0, b.v - to],
-                    ],
-                );
-            }
-        };
-
-        for (let y = 0; y < this.height; y++)
-            for (let x = 0; x < this.width; x++) {
-                if (!this.isFloor(x, y)) continue;
-                const row = this.section(x, y);
-                const top = this.ceiling(x, y);
-                quad(
-                    row * KINDS + 3,
-                    x,
-                    y,
-                    [
-                        [x, y, 0],
-                        [x + 1, y, 0],
-                        [x + 1, y + 1, 0],
-                        [x, y + 1, 0],
-                    ],
-                    [
-                        [x, y],
-                        [x + 1, y],
-                        [x + 1, y + 1],
-                        [x, y + 1],
-                    ],
-                );
-                quad(
-                    row * KINDS + 4,
-                    x,
-                    y,
-                    [
-                        [x, y, top],
-                        [x, y + 1, top],
-                        [x + 1, y + 1, top],
-                        [x + 1, y, top],
-                    ],
-                    [
-                        [x, y],
-                        [x, y + 1],
-                        [x + 1, y + 1],
-                        [x + 1, y],
-                    ],
-                );
-                // each edge towards a wall, or towards a lower ceiling
-                for (const [dx, dy] of [
-                    [1, 0],
-                    [-1, 0],
-                    [0, 1],
-                    [0, -1],
-                ] as const) {
-                    const nx = x + dx;
-                    const ny = y + dy;
-                    const lo = this.isFloor(nx, ny) ? this.ceiling(nx, ny) : 0;
-                    if (lo >= top) continue;
-                    const window = this.charAt(nx, ny) === "W";
-                    if (dx === 1)
-                        wall(
-                            x,
-                            y,
-                            x + 1,
-                            y + 1,
-                            x + 1,
-                            y,
-                            lo,
-                            top,
-                            top,
-                            window,
-                        );
-                    else if (dx === -1)
-                        wall(x, y, x, y, x, y + 1, lo, top, top, window);
-                    else if (dy === 1)
-                        wall(
-                            x,
-                            y,
-                            x,
-                            y + 1,
-                            x + 1,
-                            y + 1,
-                            lo,
-                            top,
-                            top,
-                            window,
-                        );
-                    else wall(x, y, x + 1, y, x, y, lo, top, top, window);
-                }
-            }
-
-        const materials = new Map<
-            number,
-            {
-                color: THREE.MeshLambertMaterial;
-                glow: THREE.MeshBasicMaterial | null;
-            }
-        >();
-        for (const g of groups.values()) {
-            let mat = materials.get(g.tile);
-            if (!mat) {
-                const col = g.tile % KINDS;
-                const row = Math.trunc(g.tile / KINDS);
-                const glow = Gfx.sub(
-                    all,
-                    col * TILE,
-                    (row + lastRow) * TILE,
-                    TILE,
-                    TILE,
-                );
-                const color = Gfx.sub(all, col * TILE, row * TILE, TILE, TILE);
-                let glowMat: THREE.MeshBasicMaterial | null = null;
-                if (Gfx.lit(glow)) {
-                    glowMat = Gfx.glowMaterial(Gfx.texture(glow, true));
-                    glowMat.depthFunc = THREE.LessEqualDepth;
-                }
-                mat = {
-                    color: new THREE.MeshLambertMaterial({
-                        map: Gfx.texture(color, true),
-                        side: THREE.DoubleSide,
-                    }),
-                    glow: glowMat,
-                };
-                materials.set(g.tile, mat);
-            }
-            const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute(
-                "position",
-                new THREE.Float32BufferAttribute(g.points, 3),
-            );
-            geometry.setAttribute(
-                "uv",
-                new THREE.Float32BufferAttribute(g.uvs, 2),
-            );
-            geometry.setIndex(g.idx);
-            geometry.computeVertexNormals();
-            const mesh = new THREE.Mesh(geometry, mat.color);
-            toThree(g.cx, g.cy, 0, mesh.position);
-            this.root.add(mesh);
-            if (mat.glow) {
-                const glow = new THREE.Mesh(geometry, mat.glow);
-                glow.position.copy(mesh.position);
-                this.root.add(glow);
-            }
-        }
-    }
-
     private placeProps(): void {
         for (const p of this.props) {
             const obj = Gfx.model(p.name);
@@ -737,47 +448,6 @@ export class Ship {
             }
     }
 
-    /** Lamps under the ceilings and the glow of the big machines. */
-    private placeLights(pool: LightPool): void {
-        const light = (
-            x: number,
-            y: number,
-            z: number,
-            color: number,
-            power = 1.0,
-        ): Light =>
-            pool.add({
-                x,
-                y,
-                z,
-                color: new THREE.Color(color).multiplyScalar(power),
-                constant: 0.5,
-                linear: 0.15,
-                quadratic: 0.22,
-            });
-        // engine room: amber work lights high up, the reactor's cyan core
-        for (const x of [5.5, 11.5, 17.5])
-            for (const y of [4.5, 10.5, 16.5])
-                if (!(x === 11.5 && y === 10.5))
-                    light(x, y, 5.5, 0xffa040, 1.6);
-        light(13, 10.5, 2.8, 0x40e8ff, 3.0);
-        light(3, 16, 2.5, 0xff3030, 1.4); // the pods' warning lights
-        // hallway: cool white lamps, every other one with a magenta tint
-        let i = 0;
-        for (let x = 26; x < 63; x += 4)
-            light(x, 10.5, 2.6, i++ % 2 === 0 ? 0xc8dcff : 0xff60e0, 1.1);
-        // cabins: a dim violet lamp each
-        for (let k = 0; k < 10; k++) {
-            light(25.5 + 4 * k, 5.5, 2.6, 0xb070ff, 0.8);
-            light(25.5 + 4 * k, 15.5, 2.6, 0xb070ff, 0.8);
-        }
-        // control room: cyan over the consoles, white at the helm, starlight
-        for (const x of [67.0, 74.0])
-            for (const y of [5.5, 15.5]) light(x, y, 4.0, 0x40d8ff, 1.3);
-        light(71, 10.5, 2.5, 0x60f0ff, 1.2); // the star map
-        light(79, 10.5, 3.8, 0xe0ecff, 1.2);
-    }
-
     update(dt: number): void {
         this.time += dt;
         for (const s of this.spinners)
@@ -804,54 +474,4 @@ export class Ship {
             ),
         );
     }
-}
-
-/** The squared distance from (x, y) to the rectangle (x0, y0)-(x1, y1). */
-function boxDistSq(
-    x: number,
-    y: number,
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-): number {
-    const dx = x - THREE.MathUtils.clamp(x, x0, x1);
-    const dy = y - THREE.MathUtils.clamp(y, y0, y1);
-    return dx * dx + dy * dy;
-}
-
-/**
- * Distance along the ray from (ox, oy, oz) in the direction (dx, dy, dz) to
- * the box of a prop, 0 from inside it, Infinity when it misses.
- */
-function rayBox(
-    ox: number,
-    oy: number,
-    oz: number,
-    dx: number,
-    dy: number,
-    dz: number,
-    b: Blocker,
-): number {
-    let near = 0;
-    let far = Infinity;
-    const slab = (
-        from: number,
-        dir: number,
-        lo: number,
-        hi: number,
-    ): boolean => {
-        if (dir === 0) return from >= lo && from <= hi;
-        let t0 = (lo - from) / dir;
-        let t1 = (hi - from) / dir;
-        if (t0 > t1) [t0, t1] = [t1, t0];
-        if (t0 > near) near = t0;
-        if (t1 < far) far = t1;
-        return near <= far;
-    };
-    return slab(ox, dx, b.x0, b.x1) &&
-        slab(oy, dy, b.y0, b.y1) &&
-        slab(oz, dz, 0, b.top)
-        ? near
-        : Infinity;
 }
