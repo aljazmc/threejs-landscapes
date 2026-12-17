@@ -129,8 +129,8 @@ CI runs only `python3 pytests.py` with numpy and Pillow, with no Blender or Flui
 The shell and Python scripts are checked in CI with [ShellCheck](https://www.shellcheck.net/) and [Ruff](https://docs.astral.sh/ruff/) (`ruff.toml`: pyflakes, pycodestyle errors, sorted imports and bugbear, no line length). Neither runs in the Node container; run them from the repository root in `aljazmc/actions-debian`, which has both, Ruff in the version CI pins:
 
 ```sh
-docker run --rm -v "$PWD:/w" -w /w --entrypoint shellcheck aljazmc/actions-debian:13.8-20261130 -x $(git ls-files '*.sh')
-docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w --entrypoint ruff aljazmc/actions-debian:13.8-20261130 check .   # --fix to fix
+docker run --rm -v "$PWD:/w" -w /w --entrypoint shellcheck aljazmc/actions-debian:13.8-20261214 -x $(git ls-files '*.sh')
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w --entrypoint ruff aljazmc/actions-debian:13.8-20261214 check .   # --fix to fix
 ```
 
 `tests/sh/wrong-input.sh`, also run in CI, is a table of wrong and missing arguments to the root `project.sh`, hullbreach's `project.sh` and `pytests.py`, each with the exit code and the message it must end with. The commands that would need Blender or FluidSynth run with a `PATH` without them, so nothing is built, fetched or rendered. The root `project.sh` runs only its own functions (`clean`, `compose`, `composehack`, `e2e`, `node`, `pytests`, `start`) and prints its usage otherwise. Its `clean` works in its own repository whichever directory it runs from, and removes only files git ignores and does not track (never `.env`, `.secrets`, a committed file or the shared image); `tests/sh/project/test_clean.sh` checks that in a throwaway repository.

@@ -1,4 +1,4 @@
--P ubuntu-26.04=aljazmc/actions-debian:13.8-20261130@sha256:36baeabb09810cd38130966c32c70a68b5c9de875d93a24db38bbf57cd44f650
--P chromium=aljazmc/chromium-debian:156.0.8078.114-20261130@sha256:50e4d275aead4cb89755838d53fdac37b57937ae77eff2861a5ed92798b8556f
+-P ubuntu-26.04=aljazmc/actions-debian:13.8-20261214@sha256:99b5c63a4f51478e218d082e4134c1d31f18a51fbdd9ecb9cfda110128970235
+-P chromium=aljazmc/chromium-debian:156.0.8078.149-20261214@sha256:013279376c14f70ab87741e659d1e5afd696252105a2f4f6b2a447d2c6c7600e
 -W .github/workflows/ci.yml
 --matrix node-version:26.x

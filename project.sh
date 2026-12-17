@@ -133,7 +133,7 @@ e2e() {
         --user "$PROJECT_UID:$PROJECT_GID" -e HOME=/tmp \
         -e CI="${CI:-}" -e PERFORMANCE="${PERFORMANCE:-}" -e NODE_NO_WARNINGS=1 \
         -e CHROMIUM=/usr/bin/chromium -v "$PWD:$PWD" -w "$PWD" \
-        aljazmc/chromium-debian:156.0.8078.114 \
+        aljazmc/chromium-debian:156.0.8078.149 \
         node .yarn/releases/yarn-4.18.1.cjs e2e "$@"
 
 }

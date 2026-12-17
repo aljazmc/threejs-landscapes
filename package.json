@@ -14,17 +14,17 @@
         "@aljazmc/starter": "workspace:*"
     },
     "devDependencies": {
-        "@aljazmc/formatero": "^0.9.1",
-        "@aljazmc/lintero": "^0.9.1",
-        "@aljazmc/monorepo": "^0.5.5",
-        "@aljazmc/testero": "^0.6.1",
+        "@aljazmc/formatero": "^0.9.8",
+        "@aljazmc/lintero": "^0.9.11",
+        "@aljazmc/monorepo": "^0.5.10",
+        "@aljazmc/testero": "^0.6.6",
         "esbuild": "0.28.2",
-        "playwright": "^1.65.1",
+        "playwright": "^1.66.0",
         "typescript": "^7.0.2",
         "unrs-resolver": "^1.13.0"
     },
     "resolutions": {
-        "@types/react": "19.3.0",
+        "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
         "@types/three": "0.187.0",
         "esbuild": "0.28.2",
@@ -33,7 +33,7 @@
         "three": "0.187.0",
         "unrs-resolver": "1.13.0"
     },
-    "packageManager": "yarn@4.18.1",
+    "packageManager": "yarn@4.19.0",
     "workspaces": [
         "packages/**"
     ],
