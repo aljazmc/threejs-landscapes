@@ -95,7 +95,7 @@ if [[ ! -f docker-compose.yml ]]; then
     cat << EOF > docker-compose.yml
 services:
     node:
-        image: aljazmc/node-debian:26.15.0
+        image: aljazmc/node-debian:26.15.0-20261217@sha256:42fc5441fdd133877610fce09da2e35891cb6c2f7eaf0cc1d9c27083d4af9da7
         working_dir: $PWD
         volumes:
             - .:$PWD
@@ -137,7 +137,7 @@ e2e() {
         --user "$PROJECT_UID:$PROJECT_GID" -e HOME=/tmp \
         -e CI="${CI:-}" -e PERFORMANCE="${PERFORMANCE:-}" -e NODE_NO_WARNINGS=1 \
         -e CHROMIUM=/usr/bin/chromium -v "$PWD:$PWD" -w "$PWD" \
-        aljazmc/chromium-debian:156.0.8078.149 \
+        aljazmc/chromium-debian:156.0.8078.149-20261217@sha256:435ae0709b8bf63ac62d40412e1bccc0f486b3c1bbd599ee6229bd0c7e9ed9f0 \
         node .yarn/releases/yarn-4.18.1.cjs e2e "$@"
 
 }
