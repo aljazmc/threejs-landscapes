@@ -133,12 +133,17 @@ e2e() {
         return 1
     fi
 
+    ## the Yarn release the project uses, so an update of Yarn cannot leave
+    ## a stale path here
+    local yarn
+    yarn=$(sed -n 's/^yarnPath: *//p' .yarnrc.yml)
+
     docker run --rm --init --ipc=host --network=host \
         --user "$PROJECT_UID:$PROJECT_GID" -e HOME=/tmp \
         -e CI="${CI:-}" -e PERFORMANCE="${PERFORMANCE:-}" -e NODE_NO_WARNINGS=1 \
         -e CHROMIUM=/usr/bin/chromium -v "$PWD:$PWD" -w "$PWD" \
         aljazmc/chromium-debian:156.0.8078.149-20261217@sha256:435ae0709b8bf63ac62d40412e1bccc0f486b3c1bbd599ee6229bd0c7e9ed9f0 \
-        node .yarn/releases/yarn-4.18.1.cjs e2e "$@"
+        node "$yarn" e2e "$@"
 
 }
 
