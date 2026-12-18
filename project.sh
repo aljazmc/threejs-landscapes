@@ -12,7 +12,8 @@ clean() {
 
     ## Removes what installs, builds and test runs leave behind: the node
     ## container, node_modules, Yarn's files, the builds, the caches and
-    ## docker-compose.yml: ./project.sh clean [-n], -n listing them only.
+    ## docker-compose.yml: ./project.sh clean [-n], -n listing them only;
+    ## without -n it prints nothing unless something fails.
     ## It works in the repository of this script whichever directory it runs
     ## from, and removes only files git ignores and does not track, so never a
     ## committed file, .env, .secrets or the editor's and Claude's files. The
@@ -36,17 +37,21 @@ clean() {
     fi
 
     # whole folders, each only if git ignores it and tracks nothing in it
-    local folders=(coverage node_modules .cache .yarn/berry .yarn/bin .yarn/cache .yarn/sdks .yarn/unplugged)
+    local folders=(coverage node_modules .cache .npm .ruff_cache .yarn/berry .yarn/bin .yarn/cache .yarn/sdks .yarn/unplugged)
     local folder
     for folder in packages/*/dist; do
         folders+=("$folder")
     done
+    # Python's bytecode, wherever the tests and the asset scripts ran
+    while IFS= read -r -d '' folder; do
+        folders+=("${folder#./}")
+    done < <(find . \( -name .git -o -name node_modules \) -prune -o -type d -name __pycache__ -print0)
 
     # generated files anywhere else, by name
     local files=() file
     while IFS= read -r -d '' file; do
         case "${file##*/}" in
-            *.d.ts | *.js | *.jsx | *.tsbuildinfo | .pnp.cjs | .pnp.loader.mjs | docker-compose.yml | install-state.gz)
+            *.d.ts | *.js | *.jsx | *.pyc | *.tsbuildinfo | .env.yarn | .pnp.cjs | .pnp.loader.mjs | docker-compose.yml | install-state.gz | yarn.lock)
                 files+=("$file")
                 ;;
         esac
@@ -75,11 +80,10 @@ clean() {
 
     # before docker-compose.yml goes, which it needs
     if [[ -f docker-compose.yml ]] && command -v docker > /dev/null; then
-        docker compose down -v --remove-orphans
+        docker compose --progress quiet down -v --remove-orphans
     fi
     for file in "${remove[@]}"; do
         rm -rf -- "$file"
-        echo "removed $file"
     done
 
 }

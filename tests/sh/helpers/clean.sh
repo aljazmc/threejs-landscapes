@@ -19,7 +19,8 @@ KEEP=(scripts/committed.js packages/game/src/index.ts .env .secrets CLAUDE.md .c
     project.sh package.json)
 # shellcheck disable=SC2034
 GONE=(node_modules .yarn/berry .yarn/install-state.gz .cache packages/game/dist packages/game/tsconfig.tsbuildinfo
-    packages/game/src/types.d.ts docker-compose.yml .pnp.cjs)
+    packages/game/src/types.d.ts docker-compose.yml .pnp.cjs yarn.lock .ruff_cache scripts/__pycache__
+    packages/game/assets-scripts/blender/__pycache__)
 
 fail() {
     echo "FAIL: $1" >&2
@@ -35,11 +36,15 @@ repository() {
     git init -q
     cp "$ROOT/project.sh" "$ROOT/.gitignore" .
     echo '{}' > package.json
-    mkdir -p node_modules/three .yarn/berry .cache packages/game/dist packages/game/src .claude scripts
+    mkdir -p node_modules/three .yarn/berry .cache packages/game/dist packages/game/src .claude scripts \
+        .ruff_cache scripts/__pycache__ packages/game/assets-scripts/blender/__pycache__
     touch node_modules/three/index.js .yarn/berry/x .yarn/install-state.gz .cache/x \
         packages/game/dist/index.js packages/game/tsconfig.tsbuildinfo packages/game/src/types.d.ts \
         docker-compose.yml .pnp.cjs .env .secrets CLAUDE.md .claude/settings.json .vimrc \
-        scripts/committed.js packages/game/src/index.ts
+        scripts/committed.js packages/game/src/index.ts yarn.lock .ruff_cache/x scripts/__pycache__/x.pyc \
+        packages/game/assets-scripts/blender/__pycache__/x.pyc
+    # Ruff has git ignore its cache with a .gitignore of its own
+    echo '*' > .ruff_cache/.gitignore
     git add -f scripts/committed.js packages/game/src/index.ts project.sh .gitignore package.json
     touch "$WORK/outside/keep.js" "$WORK/outside/keep.d.ts"
 

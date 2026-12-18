@@ -9,6 +9,6 @@
 repository
 
 clean > /dev/null || fail "clean failed"
-grep -q "^docker compose down -v --remove-orphans with-compose-file$" "$WORK/docker.log" ||
+grep -q "^docker compose --progress quiet down -v --remove-orphans with-compose-file$" "$WORK/docker.log" ||
     fail "it did not stop the container while docker-compose.yml was there: $(cat "$WORK/docker.log")"
 finish
